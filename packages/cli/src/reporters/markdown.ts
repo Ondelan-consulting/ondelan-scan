@@ -30,7 +30,17 @@ export const markdownReporter: Reporter = {
     lines.push(
       `| ${report.summary.total} | ${report.summary.critical} | ${report.summary.high} | ${report.summary.medium} | ${report.summary.low} | ${suppressedN} |`,
     );
-    if (suppressedN) lines.push("", `${suppressedN} suppressed`);
+    if (suppressedN) {
+      lines.push("", `${suppressedN} suppressed`);
+      lines.push("");
+      lines.push("## Suppressed");
+      lines.push("");
+      for (const s of report.suppressed ?? []) {
+        lines.push(
+          `- \`${s.checkId}\` at \`${s.evidence}\` (\`${s.source}\`): ${s.reason}`,
+        );
+      }
+    }
     lines.push("");
 
     if (report.findings.length === 0) {

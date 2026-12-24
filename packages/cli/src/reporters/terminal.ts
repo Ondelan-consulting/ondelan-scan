@@ -48,6 +48,16 @@ export const terminalReporter: Reporter = {
       }
     }
 
+    const suppressed = report.suppressed ?? [];
+    if (suppressed.length) {
+      lines.push("Suppressed:");
+      for (const s of suppressed) {
+        lines.push(`  [${s.checkId}] ${s.evidence} (${s.source})`);
+        lines.push(`    reason: ${s.reason}`);
+      }
+      lines.push("");
+    }
+
     if (report.notChecked.length) {
       lines.push("Not checked:");
       for (const n of report.notChecked) {

@@ -16,6 +16,7 @@ import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import Ajv from "ajv";
 import { parseArgs } from "../src/parse-args.js";
+import { markdownReporter } from "../src/reporters/markdown.js";
 import { renderSarif } from "../src/reporters/sarif.js";
 import { runScan } from "../src/engine.js";
 import { runCli } from "../src/run-cli.js";
@@ -120,8 +121,8 @@ describe("N2 use client trivia and non-server service_role JWT", () => {
   });
 });
 
-describe("N3 run-from-source / npx github:", () => {
-  it("N3: root package.json exposes bin + prepare so npx github: can build the CLI", () => {
+describe("N3 run-from-source", () => {
+  it("N3: README documents clone, npm ci, npm run build, and node CLI", () => {
     const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
       bin: Record<string, string>;
       scripts: Record<string, string>;
@@ -129,7 +130,12 @@ describe("N3 run-from-source / npx github:", () => {
     expect(pkg.bin["ondelan-scan"]).toBe("./bin/ondelan-scan.mjs");
     expect(pkg.scripts.prepare).toMatch(/build -w ondelan-scan/);
     const readme = readFileSync(join(repoRoot, "README.md"), "utf8");
-    expect(readme).toMatch(/npx --yes github:Ondelan-consulting\/ondelan-scan/);
+    expect(readme).toMatch(/## From source/);
+    expect(readme).toMatch(/npm ci/);
+    expect(readme).toMatch(/npm run build/);
+    expect(readme).toMatch(/node packages\/cli\/dist\/cli\.js/);
+    expect(readme).not.toMatch(/npx --yes github:/);
+    expect(readme).not.toMatch(/npx github:/);
     expect(readme).toMatch(/Until this package is on npm/);
     expect(existsSync(join(repoRoot, "bin/ondelan-scan.mjs"))).toBe(true);
   });
@@ -269,11 +275,23 @@ describe("R2-2 inline ignore is recorded, not silent", () => {
         expect.objectContaining({
           checkId: "supabase-migration-rls",
           reason: expect.stringMatching(/fixture table/),
+          source: "inSource",
         }),
       ]),
     );
     expect(result.terminal).toMatch(/1 suppressed/);
-    expect(result.stdout).toMatch(/suppressed/);
+    expect(result.terminal).toMatch(/Suppressed:/);
+    expect(result.terminal).toMatch(/\[supabase-migration-rls\]/);
+    expect(result.terminal).toMatch(/inSource/);
+    expect(result.stdout).toMatch(/<h2>Suppressed<\/h2>/);
+    expect(result.stdout).toMatch(/suppressed/i);
+    expect(result.stdout).toMatch(/inSource/);
+    expect(result.stdout).toMatch(/fixture table/);
+    const md = markdownReporter.render(result.report);
+    expect(md).toMatch(/## Suppressed/);
+    expect(md).toMatch(/`supabase-migration-rls`/);
+    expect(md).toMatch(/`inSource`/);
+    expect(md).toMatch(/fixture table/);
     expect(result.terminal).toMatch(/public\.profiles/);
     expect(result.terminal).not.toMatch(/CREATE POLICY "messages_/);
     const sarif = JSON.parse(renderSarif(result.report)) as {

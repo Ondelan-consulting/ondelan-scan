@@ -13,6 +13,7 @@ export interface SuppressedFinding {
   location: string;
   evidence: string;
   reason: string;
+  source: "inSource" | "config";
 }
 
 export interface ScanReport {
