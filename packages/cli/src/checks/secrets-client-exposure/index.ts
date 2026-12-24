@@ -2,14 +2,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { redactSecret } from "../../redact.js";
-import { decodeJwtPayload, matchSecrets } from "../../secrets.js";
-import { evidence, type IndexedFile } from "../../walk.js";
+import { isSupabaseSecretJwt, matchSecrets } from "../../secrets.js";
+import { evidence, leadingUseDirective, type IndexedFile } from "../../walk.js";
 import { finding, type Check, type Finding } from "../types.js";
 
 const PUBLIC_ENV_SECRET = /\b(?:NEXT_PUBLIC|VITE|PUBLIC)_[A-Z0-9_]*(?:SERVICE_ROLE|SECRET|SECRET_KEY|PRIVATE)[A-Z0-9_]*\b/g;
 
 function isClientExposure(file: IndexedFile): boolean {
-  return file.kind === "client" || file.kind === "bundle";
+  return file.kind === "client" || file.kind === "bundle" || leadingUseDirective(file.content) === "client";
+}
+
+function isProvablyServerOnly(file: IndexedFile): boolean {
+  if (file.kind === "server") return true;
+  if (leadingUseDirective(file.content) === "server") return true;
+  if (/\b(?:from|import)\s+["']server-only["']/.test(file.content)) return true;
+  const n = file.relPath.replace(/\\/g, "/");
+  return (
+    /(^|\/)(app|pages)\/api\//i.test(n) ||
+    /(^|\/)supabase\/functions\//i.test(n) ||
+    /\.server\.(t|j)sx?$/i.test(n) ||
+    /(^|\/)actions?\.(t|j)sx?$/i.test(n)
+  );
 }
 
 function envLineIsPublic(line: string): boolean {
@@ -29,7 +42,7 @@ const check: Check = {
     severity: "critical",
     category: "exposed-keys",
     description:
-      "Flags Stripe/Supabase/LLM secret keys, Google AIza keys, and postgres:// URLs with passwords that would ship to the browser. Server-only files are not flagged as client exposure.",
+      "Flags Stripe/Supabase/LLM secret keys, Google AIza keys, and postgres:// URLs with passwords that would ship to the browser. Server-only files are not flagged as client exposure. A service_role JWT in any file that is not provably server-only is at least high.",
     modes: ["static"],
     references: [
       {
@@ -48,6 +61,7 @@ const check: Check = {
     for (const file of ctx.files) {
       const publicEnv = file.kind === "env";
       const clienty = isClientExposure(file);
+      const serverOnly = isProvablyServerOnly(file);
 
       if (publicEnv) {
         for (const m of file.content.matchAll(PUBLIC_ENV_SECRET)) {
@@ -64,21 +78,27 @@ const check: Check = {
         }
       }
 
-      if (!clienty && file.kind !== "env") continue;
-
       for (const hit of matchSecrets(file.content)) {
-        if (hit.id === "jwt") {
-          const role = String(decodeJwtPayload(hit.value)?.role ?? "");
-          if (role === "anon" || role === "authenticated") continue;
-          if (role !== "service_role" && role !== "supabase_admin") continue;
-        }
         if (file.kind === "env" && !envLineIsPublic(lineContaining(file.content, hit.index))) {
           continue;
         }
 
+        const serviceJwt = hit.id === "jwt" && isSupabaseSecretJwt(hit.value);
+        if (serverOnly && !clienty) {
+          continue;
+        }
+        if (!clienty && !publicEnv && !serviceJwt) {
+          continue;
+        }
+        if (!clienty && !publicEnv && serviceJwt && serverOnly) {
+          continue;
+        }
+
+        const severity = clienty || publicEnv ? "critical" : "high";
         findings.push(
           finding(check.meta, {
             ruleId: hit.id,
+            severity,
             title: `${hit.title} exposed to the client`,
             evidence: evidence(file, hit.index),
             message: `${hit.title} ${redactSecret(hit.value)} appears in ${file.kind} file ${file.relPath}. Anyone can extract it from the browser or a built bundle.`,

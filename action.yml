@@ -47,15 +47,28 @@ runs:
         if [ "$ONDELAN_NO_WRITE" = "true" ]; then
           ARGS+=(--no-write)
         fi
+        STDOUT_FILE="${RUNNER_TEMP:-/tmp}/ondelan-stdout.txt"
         set +e
         if [ -x "$GITHUB_WORKSPACE/node_modules/.bin/ondelan-scan" ]; then
-          "$GITHUB_WORKSPACE/node_modules/.bin/ondelan-scan" "${ARGS[@]}"
+          "$GITHUB_WORKSPACE/node_modules/.bin/ondelan-scan" "${ARGS[@]}" >"$STDOUT_FILE"
         elif [ -f "$GITHUB_ACTION_PATH/packages/cli/dist/cli.js" ]; then
-          node "$GITHUB_ACTION_PATH/packages/cli/dist/cli.js" "${ARGS[@]}"
+          node "$GITHUB_ACTION_PATH/packages/cli/dist/cli.js" "${ARGS[@]}" >"$STDOUT_FILE"
         else
-          npx --yes ondelan-scan "${ARGS[@]}"
+          npx --yes ondelan-scan "${ARGS[@]}" >"$STDOUT_FILE"
         fi
         CODE=$?
         set -e
+        cat "$STDOUT_FILE"
+        if [ "$ONDELAN_FORMAT" = "sarif" ]; then
+          cp "$STDOUT_FILE" "${RUNNER_TEMP:-/tmp}/ondelan-scan.sarif"
+        fi
         echo "exit-code=$CODE" >> "$GITHUB_OUTPUT"
+        echo "sarif-file=${RUNNER_TEMP:-/tmp}/ondelan-scan.sarif" >> "$GITHUB_OUTPUT"
         exit "$CODE"
+
+    - name: Upload SARIF
+      if: ${{ always() && inputs.format == 'sarif' }}
+      continue-on-error: true
+      uses: github/codeql-action/upload-sarif@fca7ace96b7d713c7035871441bd52efbe39e27e # v3.28.19
+      with:
+        sarif_file: ${{ runner.temp }}/ondelan-scan.sarif

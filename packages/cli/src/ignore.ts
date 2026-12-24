@@ -60,6 +60,55 @@ export function evidenceLine(evidence: string): number | undefined {
   return undefined;
 }
 
+const FILE_EXT =
+  /\.(ts|tsx|js|jsx|mjs|cjs|json|sql|html|htm|md|mdx|toml|yml|yaml|env|vue|svelte|astro|map|txt|css|scss|rules)$/i;
+const KNOWN_FILE = /^(package\.json|Dockerfile|Makefile|LICENSE|NOTICE|SKILL\.md|\.gitignore|\.env|\.env\..+)$/i;
+
+export type EvidenceLocation =
+  | { kind: "file"; uri: string; startLine?: number }
+  | { kind: "logical"; name: string; logicalKind: string };
+
+/** Relative file paths only. Evidence that is a DB/HTTP/missing/dependency string is logical. */
+export function isCleanRelativeFilePath(path: string): boolean {
+  if (!path || path.length > 512) return false;
+  if (/[\s()<>[\]{}]/.test(path)) return false;
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(path)) return false;
+  if (path.startsWith("/") || path.startsWith("\\")) return false;
+  if (path.split(/[/\\]/).includes("..")) return false;
+  const norm = path.replace(/\\/g, "/");
+  const base = norm.split("/").pop() ?? norm;
+  if (base.startsWith(".") && !base.includes(" ")) return true;
+  if (KNOWN_FILE.test(base)) return true;
+  return FILE_EXT.test(base);
+}
+
+export function evidenceLocation(evidence: string): EvidenceLocation {
+  const blob = evidence.trim();
+  const rawPath = evidencePath(evidence);
+  const line = evidenceLine(evidence);
+  if (/\(missing\)/i.test(blob)) {
+    return { kind: "logical", name: blob, logicalKind: "missingFile" };
+  }
+  if (/^GET\s+/i.test(blob) || /^HEAD\s+/i.test(blob) || /^https?:\/\//i.test(blob) || /\bHTTP\s+\d{3}\b/.test(blob)) {
+    return { kind: "logical", name: blob, logicalKind: "url" };
+  }
+  if (/\bdependency\s+/i.test(blob)) {
+    return { kind: "logical", name: blob, logicalKind: "dependency" };
+  }
+  if (
+    /\b(pg_class|pg_policies|role_table_grants|prosecdef|relrowsecurity|storage\.(buckets|objects)|reloptions)\b/i.test(
+      blob,
+    )
+  ) {
+    return { kind: "logical", name: blob, logicalKind: "database" };
+  }
+  const clean = rawPath.split(" (")[0]!.trim();
+  if (isCleanRelativeFilePath(clean)) {
+    return { kind: "file", uri: encodeURI(clean.replace(/\\/g, "/")), startLine: line };
+  }
+  return { kind: "logical", name: blob, logicalKind: "resource" };
+}
+
 const INLINE_IGNORE =
   /ondelan-ignore(?:-next-line)?(?:\s*:)?\s+([a-z0-9-]+)(?:\s+(?:--\s*)?(?:reason:\s*)?(.+))?/i;
 
@@ -81,14 +130,19 @@ export function parseInlineIgnore(line: string): InlineIgnore | undefined {
   };
 }
 
-/** Same-line or previous-line `ondelan-ignore <checkId> -- reason: …`. No reason → not applied. */
-export function findingIgnoredInline(content: string, checkId: string, line?: number): boolean {
-  if (!line || line < 1) return false;
+export function inlineIgnoreFor(content: string, checkId: string, line?: number): InlineIgnore | undefined {
+  if (!line || line < 1) return undefined;
   const lines = content.split(/\r?\n/);
   const current = lines[line - 1] ?? "";
   const prev = line > 1 ? (lines[line - 2] ?? "") : "";
   const onThis = parseInlineIgnore(current);
-  if (onThis && onThis.checkId === checkId) return true;
+  if (onThis && onThis.checkId === checkId) return onThis;
   const onPrev = parseInlineIgnore(prev);
-  return Boolean(onPrev && onPrev.checkId === checkId);
+  if (onPrev && onPrev.checkId === checkId) return onPrev;
+  return undefined;
+}
+
+/** Same-line or previous-line `ondelan-ignore <checkId> -- reason: …`. No reason → not applied. */
+export function findingIgnoredInline(content: string, checkId: string, line?: number): boolean {
+  return Boolean(inlineIgnoreFor(content, checkId, line));
 }

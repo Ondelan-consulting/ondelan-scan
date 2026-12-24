@@ -90,6 +90,7 @@ export const htmlReporter: Reporter = {
       <div><strong>${report.summary.high}</strong>high</div>
       <div><strong>${report.summary.medium}</strong>medium</div>
       <div><strong>${report.summary.low}</strong>low</div>
+      <div><strong>${report.suppressed?.length ?? 0}</strong>suppressed</div>
     </div>
     ${empty}
     ${findings}

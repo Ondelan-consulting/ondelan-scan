@@ -18,8 +18,23 @@ npx ondelan-scan --path ./your-app --no-write
 
 That prints a terminal report and exits `1` if any **critical** or **high** finding exists (`--fail-on high` is the default). `--no-write` keeps the working tree clean.
 
+Until this package is on npm, run from source or via GitHub (the `npx ondelan-scan` name is the published CLI):
+
 ```bash
-npx ondelan-scan --path ./your-app                  # also writes .md + .html
+git clone https://github.com/jrking365/ondelan-scan
+cd ondelan-scan
+npm install
+npx ondelan-scan --path ./your-app --no-write
+```
+
+```bash
+npx --yes github:jrking365/ondelan-scan --path ./your-app --no-write
+```
+
+(`npx github:` installs this monorepo, runs `prepare` to build `packages/cli`, and uses the root `bin`.)
+
+```bash
+npx ondelan-scan --path ./your-app                  # writes reports into ./your-app/.ondelan/
 npx ondelan-scan --format json --no-write | jq .summary
 npx ondelan-scan --format sarif --no-write > ondelan-scan.sarif
 npx ondelan-scan --list-checks
@@ -103,7 +118,7 @@ Pre-commit: see [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml). MCP: `npx on
 
 ## Reports
 
-Default writes `ondelan-scan-report.md` and `.html` (add `--json` for a JSON file). `--format json|sarif|md|html` prints that format on **stdout**; the banner stays on stderr so pipes work. `--no-write` skips files.
+Default writes `ondelan-scan-report.md` and `.html` into `<scanned project>/.ondelan/` (add `--json` for a JSON file). `--html` / `--md` override those paths. `--format json|sarif|md|html` prints that format on **stdout**; the banner stays on stderr so pipes work. `--no-write` skips files. The scanner prints the exact paths and a hint to add `.ondelan/` to `.gitignore`; it never edits `.gitignore`.
 
 Every finding has severity, evidence (`file:line` or table/policy), why it matters, and a copy-paste fix. Secrets are redacted to a **vendor prefix plus the last 4 characters** (`sk_test_…0000`). The report lists what was **not** checked, including paid human work that is not in this repo.
 

@@ -16,6 +16,7 @@ ondelan-scan-report.md
 ondelan-scan-report.html
 ondelan-scan-report.json
 ondelan-scan-patches/
+.ondelan/
 .ondelan-scan-ownership
 
 # Packed tarballs

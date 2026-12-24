@@ -8,6 +8,13 @@ export interface NotChecked {
   reason: string;
 }
 
+export interface SuppressedFinding {
+  checkId: string;
+  location: string;
+  evidence: string;
+  reason: string;
+}
+
 export interface ScanReport {
   generatedAt: string;
   tool: { name: string; version: string };
@@ -18,6 +25,7 @@ export interface ScanReport {
     activeOrigin?: string;
   };
   findings: Finding[];
+  suppressed: SuppressedFinding[];
   checked: string[];
   notChecked: NotChecked[];
   paidReview: { id: string; title: string; reason: string }[];

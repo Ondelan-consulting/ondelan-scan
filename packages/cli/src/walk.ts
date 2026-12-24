@@ -47,6 +47,7 @@ const SKIP_DIRS = new Set([
   ".cache",
   ".pnpm-store",
   "ondelan-scan-patches",
+  ".ondelan",
   ".firebase",
   ".venv",
   "venv",
@@ -131,6 +132,37 @@ export function assertProjectRoot(path: string): string {
   return abs;
 }
 
+/** Strip BOM, blank lines, and leading // or /* comments so `"use client"` after a comment still counts. */
+export function stripLeadingTrivia(content: string): string {
+  let s = content.replace(/^\uFEFF/, "");
+  for (;;) {
+    s = s.replace(/^[ \t\r\f\v]+/, "");
+    if (s.startsWith("\n")) {
+      s = s.slice(1);
+      continue;
+    }
+    if (s.startsWith("//")) {
+      const nl = s.indexOf("\n");
+      s = nl === -1 ? "" : s.slice(nl + 1);
+      continue;
+    }
+    if (s.startsWith("/*")) {
+      const end = s.indexOf("*/");
+      s = end === -1 ? "" : s.slice(end + 2);
+      continue;
+    }
+    break;
+  }
+  return s;
+}
+
+export function leadingUseDirective(content: string): "client" | "server" | undefined {
+  const s = stripLeadingTrivia(content);
+  if (/^["']use client["']/.test(s)) return "client";
+  if (/^["']use server["']/.test(s)) return "server";
+  return undefined;
+}
+
 export function classify(relPath: string, content: string): FileKind {
   const norm = relPath.split(sep).join("/");
   const base = norm.split("/").pop() ?? "";
@@ -163,8 +195,11 @@ export function classify(relPath: string, content: string): FileKind {
     return "server";
   }
 
-  if (/^["']use server["']/.test(content.trim())) return "server";
-  if (/^["']use client["']/.test(content.trim())) return "client";
+  if (/\b(?:from|import)\s+["']server-only["']/.test(content)) return "server";
+
+  const directive = leadingUseDirective(content);
+  if (directive === "server") return "server";
+  if (directive === "client") return "client";
 
   if (/\.(tsx|jsx|vue|svelte|astro)$/i.test(base)) return "client";
   if (/\.(html|htm)$/i.test(base)) return "client";

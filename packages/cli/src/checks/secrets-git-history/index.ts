@@ -3,7 +3,7 @@
 
 import { spawnSync } from "node:child_process";
 import { redactText } from "../../redact.js";
-import { gitHistoryPattern } from "../../secrets.js";
+import { gitHistoryPattern, matchSecrets } from "../../secrets.js";
 import { isGitRepo } from "../../fix.js";
 import { finding, type Check, type Finding } from "../types.js";
 
@@ -49,7 +49,10 @@ const check: Check = {
       const key = `${file}:${ln}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      const snippet = redactText(parts.slice(3).join(":").trim());
+      const raw = parts.slice(3).join(":").trim();
+      const hits = matchSecrets(raw);
+      if (!hits.length) continue;
+      const snippet = redactText(hits[0]?.value ?? raw);
       findings.push(
         finding(check.meta, {
           title: `Secret-like token in git history (${file})`,

@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import type { ActiveTarget, Check, DbQuery, Finding, PatchFile } from "./checks/types.js";
 import { loadChecks } from "./checks/loader.js";
 import { withReadOnlyDb } from "./db.js";
 import { applyFixesLocalBranch, FIX_COMMIT_NOTICE, renderPatches } from "./fix.js";
+import { rlsHardeningFix } from "./fix/templates.js";
 import { net } from "./net.js";
 import { activeConsentBanner, proveOwnership } from "./ownership.js";
 import { loadReporters } from "./reporters/load.js";
-import type { NotChecked, ScanReport } from "./reporters/types.js";
+import type { NotChecked, ScanReport, SuppressedFinding } from "./reporters/types.js";
 import { summarize } from "./reporters/types.js";
 import { assertProjectRoot, indexProject } from "./walk.js";
 import { getVersion } from "./version.js";
@@ -18,7 +19,7 @@ import type { CliOptions } from "./parse-args.js";
 import { redactDeep, redactText } from "./redact.js";
 import { PAID_REVIEW_ITEMS } from "./paid.js";
 import { initSqlParser } from "./checks/_shared/sql.js";
-import { evidenceLine, evidencePath, findingIgnoredInline, loadScanIgnore, matchingIgnore } from "./ignore.js";
+import { evidenceLine, evidencePath, inlineIgnoreFor, loadScanIgnore, matchingIgnore } from "./ignore.js";
 
 function labelUnreviewed(fix: string): string {
   if (/suggested,\s*unreviewed/i.test(fix)) return fix;
@@ -32,6 +33,49 @@ export interface RunResult {
   terminal: string;
   /** Body for --format json|sarif|md|html (already redacted). */
   stdout: string;
+}
+
+function describeSkipped(skipped: { relPath: string; reason: string }[]): string {
+  const ignored = skipped.filter((s) => /^ignored\b/i.test(s.reason) || /gitignore/i.test(s.reason));
+  const unreadable = skipped.filter((s) => /unreadable|too large/i.test(s.reason));
+  const outside = skipped.filter((s) => /escapes project root|symlink cycle|outside/i.test(s.reason));
+  const parts: string[] = [];
+  if (ignored.length) parts.push(`${ignored.length} ignored by config/.gitignore`);
+  if (unreadable.length) parts.push(`${unreadable.length} unreadable`);
+  if (outside.length) parts.push(`${outside.length} symlink outside root`);
+  const accounted = ignored.length + unreadable.length + outside.length;
+  if (accounted < skipped.length) parts.push(`${skipped.length - accounted} other`);
+  return `Skipped ${skipped.length} path(s): ${parts.join("; ")}.`;
+}
+
+function under(parent: string, file: string): boolean {
+  const p = resolve(parent);
+  const f = resolve(file);
+  return f === p || f.startsWith(p + sep);
+}
+
+function destForReporter(
+  id: string,
+  filename: string | undefined,
+  opts: CliOptions,
+  outDir: string,
+): string | undefined {
+  if (id === "html" && opts.htmlFile) return resolve(opts.htmlFile);
+  if (id === "markdown" && opts.mdFile) return resolve(opts.mdFile);
+  if (!filename) return undefined;
+  return join(outDir, filename);
+}
+
+function mayWriteDest(dest: string, opts: CliOptions, root: string): boolean {
+  const destAbs = resolve(dest);
+  if (opts.htmlFile && destAbs === resolve(opts.htmlFile)) return true;
+  if (opts.mdFile && destAbs === resolve(opts.mdFile)) return true;
+  if (opts.outExplicit) return true;
+  const rootAbs = resolve(root);
+  const cwd = resolve(process.cwd());
+  if (under(join(rootAbs, ".ondelan"), destAbs)) return true;
+  if (cwd !== rootAbs && under(cwd, destAbs)) return false;
+  return under(rootAbs, destAbs);
 }
 
 function reasonForSkip(check: Check, opts: { db: boolean; active: boolean }): string | undefined {
@@ -67,7 +111,8 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
   const notChecked: NotChecked[] = [];
   const checked: string[] = [];
   const findings: Finding[] = [];
-  const patches: PatchFile[] = [];
+  const suppressed: SuppressedFinding[] = [];
+  let patches: PatchFile[] = [];
   const notes: string[] = [
     "Only scan projects you own.",
     "Secrets and connection strings are redacted to a prefix plus the last 4 characters.",
@@ -78,7 +123,7 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
   let active: ActiveTarget | undefined;
 
   if (skipped.length) {
-    notes.push(`Skipped ${skipped.length} unreadable, cyclic, or out-of-root path(s).`);
+    notes.push(describeSkipped(skipped));
     if (opts.verbose) {
       for (const s of skipped) notes.push(`  skipped ${s.relPath}: ${s.reason}`);
     } else {
@@ -139,21 +184,37 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
           }
         },
       });
-      findings.push(
-        ...found.filter((f) => {
-          if (matchingIgnore(evidencePath(f.evidence), ignoreRules)) return false;
-          const rel = evidencePath(f.evidence);
-          const file = files.find((x) => x.relPath.replace(/\\/g, "/") === rel);
-          if (file && findingIgnoredInline(file.content, f.checkId, evidenceLine(f.evidence))) {
-            return false;
-          }
-          return true;
-        }),
-      );
+      const kept: Finding[] = [];
+      for (const f of found) {
+        const rel = evidencePath(f.evidence);
+        const fileIgnore = matchingIgnore(rel, ignoreRules);
+        if (fileIgnore) {
+          suppressed.push({
+            checkId: f.checkId,
+            location: rel,
+            evidence: redactText(f.evidence),
+            reason: fileIgnore.reason,
+          });
+          continue;
+        }
+        const file = files.find((x) => x.relPath.replace(/\\/g, "/") === rel);
+        const inline = file ? inlineIgnoreFor(file.content, f.checkId, evidenceLine(f.evidence)) : undefined;
+        if (inline) {
+          suppressed.push({
+            checkId: f.checkId,
+            location: rel,
+            evidence: redactText(f.evidence),
+            reason: inline.reason,
+          });
+          continue;
+        }
+        kept.push(f);
+      }
+      findings.push(...kept);
       checked.push(check.meta.id);
-      if (found.length && check.suggestFix) {
+      if (kept.length && check.suggestFix) {
         try {
-          patches.push(...check.suggestFix(found, { root, files, db, active, online: opts.online }));
+          patches.push(...check.suggestFix(kept, { root, files, db, active, online: opts.online }));
         } catch (err) {
           const msg = redactText(err instanceof Error ? err.message : String(err));
           notChecked.push({ checkId: `${check.meta.id}:fix`, reason: `suggestFix failed: ${msg}` });
@@ -195,6 +256,13 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
     await execute();
   }
 
+  const rlsIds = new Set(["supabase-migration-rls", "supabase-policy-too-broad", "live-db-rls"]);
+  const rlsFindings = findings.filter((f) => rlsIds.has(f.checkId));
+  if (rlsFindings.length) {
+    patches = patches.filter((p) => !p.relativePath.includes("rls-hardening"));
+    patches.push(...rlsHardeningFix(rlsFindings, files));
+  }
+
   const report: ScanReport = {
     generatedAt: new Date().toISOString(),
     tool: { name: "ondelan-scan", version: getVersion() },
@@ -211,6 +279,7 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
       message: redactText(f.message),
       fix: redactText(labelUnreviewed(f.fix)),
     })),
+    suppressed,
     checked,
     notChecked,
     paidReview: PAID_REVIEW_ITEMS,
@@ -257,9 +326,10 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
     const writeDocs = r.id === "markdown" || r.id === "html";
     if (opts.noWrite) continue;
     if (!writeJson && !writeSarif && !writeDocs) continue;
-    if (!r.filename) continue;
-    mkdirSync(outDir, { recursive: true });
-    const dest = join(outDir, r.filename);
+    const dest = destForReporter(r.id, r.filename, opts, outDir);
+    if (!dest) continue;
+    if (!mayWriteDest(dest, opts, root)) continue;
+    mkdirSync(dirname(dest), { recursive: true });
     writeFileSync(dest, body, "utf8");
     filesWritten.push(dest);
   }

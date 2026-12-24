@@ -1,6 +1,7 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
+import { join } from "node:path";
 import { DEFAULT_FAIL_ON, parseFailOn, type FailOn } from "./exit-code.js";
 
 export type OutputFormat = "terminal" | "text" | "json" | "sarif" | "md" | "html";
@@ -11,6 +12,12 @@ export interface CliOptions {
   listChecks: boolean;
   path: string;
   out: string;
+  /** True when the user passed --out. Default out is <path>/.ondelan/. */
+  outExplicit: boolean;
+  /** --html <path> overrides the HTML report destination. */
+  htmlFile?: string;
+  /** --md <path> overrides the Markdown report destination. */
+  mdFile?: string;
   db?: string;
   json: boolean;
   fix: boolean;
@@ -70,6 +77,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     listChecks: false,
     path: process.cwd(),
     out: process.cwd(),
+    outExplicit: false,
     json: false,
     fix: false,
     fixCommit: false,
@@ -112,6 +120,19 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       case "--out": {
         const r = takeValue(argv, i, "--out");
         opts.out = r.value;
+        opts.outExplicit = true;
+        i = r.next;
+        break;
+      }
+      case "--html": {
+        const r = takeValue(argv, i, "--html");
+        opts.htmlFile = r.value;
+        i = r.next;
+        break;
+      }
+      case "--md": {
+        const r = takeValue(argv, i, "--md");
+        opts.mdFile = r.value;
         i = r.next;
         break;
       }
@@ -218,6 +239,9 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
   if (!opts.anonKey && opts.active && env.SUPABASE_ANON_KEY) {
     opts.anonKey = env.SUPABASE_ANON_KEY;
   }
+  if (!opts.outExplicit) {
+    opts.out = join(opts.path, ".ondelan");
+  }
   return opts;
 }
 
@@ -229,7 +253,9 @@ export function helpText(): string {
 
 Options:
   --path <dir>          Project to scan (default: cwd)
-  --out <dir>           Where to write reports (default: cwd)
+  --out <dir>           Where to write reports (default: <path>/.ondelan/)
+  --html <file>         Write the HTML report to this path (overrides --out)
+  --md <file>           Write the Markdown report to this path (overrides --out)
   --db <postgres-url>   Read-only live DB scan (never read from DATABASE_URL unless you pass --db-env)
   --db-env <NAME>       Use the named env var as --db (e.g. --db-env DATABASE_URL)
   --json                Also write ondelan-scan-report.json

@@ -1,26 +1,63 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
+import { parseCreatedTables } from "../checks/_shared/sql.js";
 import type { Finding, PatchFile } from "../checks/types.js";
+import type { IndexedFile } from "../walk.js";
+
+const SKIP_REL = new Set(["auth.uid", "pg_class.relrowsecurity"]);
+const SKIP_SCHEMA = new Set(["policy", "auth", "pg_class", "pg_policies", "pg_catalog"]);
+const SKIP_TABLE = new Set(["relrowsecurity", "uid", "reloptions", "qual"]);
+
+export const OWNER_COLUMN_CANDIDATES = [
+  "user_id",
+  "owner_id",
+  "author_id",
+  "profile_id",
+  "account_id",
+  "created_by",
+] as const;
 
 export function tablesFromRlsFindings(findings: Finding[]): { schema: string; table: string }[] {
   const out = new Map<string, { schema: string; table: string }>();
+  const consider = (schema: string, table: string) => {
+    const s = schema.toLowerCase();
+    const t = table.toLowerCase();
+    if (!s || !t) return;
+    if (SKIP_REL.has(`${s}.${t}`) || SKIP_SCHEMA.has(s) || SKIP_TABLE.has(t)) return;
+    out.set(`${s}.${t}`, { schema: s, table: t });
+  };
   for (const f of findings) {
-    const blob = `${f.title} ${f.evidence} ${f.message}`;
-    const re = /\b(?:Table|on)\s+([a-zA-Z_][\w]*)\.([a-zA-Z_][\w]*)/gi;
+    const blob = `${f.title}\n${f.evidence}\n${f.message}`;
+    const labeled = /\b(?:Table|on)\s+([a-zA-Z_][\w]*)\.([a-zA-Z_][\w]*)/gi;
     let m: RegExpExecArray | null;
-    while ((m = re.exec(blob)) !== null) {
-      const schema = m[1]!.toLowerCase();
-      const table = m[2]!.toLowerCase();
-      if (schema === "policy") continue;
-      out.set(`${schema}.${table}`, { schema, table });
+    while ((m = labeled.exec(blob)) !== null) {
+      consider(m[1]!, m[2]!);
     }
+    const fromEvidence = /^([a-zA-Z_][\w]*)\.([a-zA-Z_][\w]*)\b/.exec(f.evidence.trim());
+    if (fromEvidence) consider(fromEvidence[1]!, fromEvidence[2]!);
   }
   return [...out.values()];
 }
 
-function rlsSqlFor(schema: string, table: string): { up: string; down: string } {
+function ownerColumn(columns: string[]): string | undefined {
+  const set = new Set(columns.map((c) => c.toLowerCase()));
+  return OWNER_COLUMN_CANDIDATES.find((c) => set.has(c));
+}
+
+function rlsSqlFor(schema: string, table: string, owner?: string): { up: string; down: string } {
   const ident = `${schema}.${table}`;
+  if (!owner) {
+    return {
+      up: `-- TODO: no owner column (${OWNER_COLUMN_CANDIDATES.join(", ")}) found on ${ident}.
+-- ENABLE/FORCE RLS without guessed policies so anon/authenticated cannot read rows until you add a real owner check.
+ALTER TABLE ${ident} ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ${ident} FORCE ROW LEVEL SECURITY;
+`,
+      down: `-- ${ident}: RLS left enabled (safer than disabling). No policies were generated.
+`,
+    };
+  }
   const p = (op: string) => `${table}_${op}_own`;
   return {
     up: `ALTER TABLE ${ident} ENABLE ROW LEVEL SECURITY;
@@ -29,23 +66,23 @@ ALTER TABLE ${ident} FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "${p("select")}" ON ${ident};
 CREATE POLICY "${p("select")}" ON ${ident}
   FOR SELECT TO authenticated
-  USING (user_id = (SELECT auth.uid()));
+  USING (${owner} = (SELECT auth.uid()));
 
 DROP POLICY IF EXISTS "${p("insert")}" ON ${ident};
 CREATE POLICY "${p("insert")}" ON ${ident}
   FOR INSERT TO authenticated
-  WITH CHECK (user_id = (SELECT auth.uid()));
+  WITH CHECK (${owner} = (SELECT auth.uid()));
 
 DROP POLICY IF EXISTS "${p("update")}" ON ${ident};
 CREATE POLICY "${p("update")}" ON ${ident}
   FOR UPDATE TO authenticated
-  USING (user_id = (SELECT auth.uid()))
-  WITH CHECK (user_id = (SELECT auth.uid()));
+  USING (${owner} = (SELECT auth.uid()))
+  WITH CHECK (${owner} = (SELECT auth.uid()));
 
 DROP POLICY IF EXISTS "${p("delete")}" ON ${ident};
 CREATE POLICY "${p("delete")}" ON ${ident}
   FOR DELETE TO authenticated
-  USING (user_id = (SELECT auth.uid()));
+  USING (${owner} = (SELECT auth.uid()));
 `,
     down: `DROP POLICY IF EXISTS "${p("select")}" ON ${ident};
 DROP POLICY IF EXISTS "${p("insert")}" ON ${ident};
@@ -255,10 +292,15 @@ void createClient;
   ];
 }
 
-export function rlsHardeningFix(findings: Finding[] = []): PatchFile[] {
+export function rlsHardeningFix(findings: Finding[] = [], files: IndexedFile[] = []): PatchFile[] {
   const tables = tablesFromRlsFindings(findings);
   if (!tables.length) return [];
-  const chunks = tables.map((t) => rlsSqlFor(t.schema, t.table));
+  const parsed = files.length ? parseCreatedTables(files) : [];
+  const colMap = new Map(parsed.map((t) => [`${t.schema}.${t.name}`, t.columns] as const));
+  const chunks = tables.map((t) => {
+    const cols = colMap.get(`${t.schema}.${t.table}`) ?? [];
+    return rlsSqlFor(t.schema, t.table, ownerColumn(cols));
+  });
   const listed = tables.map((t) => `${t.schema}.${t.table}`).join(", ");
   return [
     {
@@ -266,7 +308,8 @@ export function rlsHardeningFix(findings: Finding[] = []): PatchFile[] {
       description: `Enable RLS and owner-scoped policies on ${listed}`,
       contents: `-- Ondelan Scan suggested, unreviewed patch (not applied)
 -- Generated for flagged table(s): ${listed}
--- Column user_id is assumed; adapt if your owner column differs. FORCE RLS so table owners are not exempt.
+-- Owner column is taken from CREATE TABLE in migrations (user_id, owner_id, author_id, profile_id, account_id, created_by).
+-- If none of those columns exist, the patch ENABLE/FORCE RLS and leaves a TODO instead of guessing.
 
 ${chunks.map((c) => c.up).join("\n")}
 `,

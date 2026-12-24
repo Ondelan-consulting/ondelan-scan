@@ -78,8 +78,8 @@ const check: Check = {
     }
     return findings;
   },
-  suggestFix(findings) {
-    return rlsHardeningFix(findings);
+  suggestFix(findings, ctx) {
+    return rlsHardeningFix(findings, ctx.files);
   },
 };
 
