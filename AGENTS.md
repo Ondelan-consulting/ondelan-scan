@@ -12,11 +12,12 @@ Free local scanner for vibe-coded apps built on Supabase, Stripe, and an LLM API
 | `packages/cli/src/reporters/` | Report plugins. Seam for a future hosted reporter |
 | `packages/cli/src/integrations/` | Integration plugins (none shipped). Seam for a future hosted product |
 | `packages/cli/tests/fixtures/` | Vulnerable / safe fake apps per check (`FAKE` keys only) |
-| `apps/web` | Static landing page (Vite). Firebase Hosting via `firebase.json` |
+| `apps/web` | Static landing page (Vite). GitHub Pages via `.github/workflows/pages.yml`. `firebase.json` kept for later Functions |
 | `docs/LAUNCH.md` | Steps only Jean can do (npm trusted publishing, DNS, deploy) |
 | `docs/intrusion-skills.md` | S1–S21 free vs paid catalog |
 | `.github/workflows/ci.yml` | Lint, typecheck, test, build, Gitleaks, packed CLI smoke |
 | `.github/workflows/release.yml` | Tag `v*` → `npm publish --provenance` (OIDC). Do not run until Jean enables trusted publishing |
+| `.github/workflows/pages.yml` | Push to `main` (apps/web) → GitHub Pages. Jean enables Pages in settings |
 
 ## Rules of the road
 

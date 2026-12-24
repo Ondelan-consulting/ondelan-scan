@@ -1,21 +1,21 @@
 # Launch steps (Jean only)
 
-The GitHub repo stays **private** until you choose otherwise. Do not change visibility from this checklist. Do not publish until 2FA is on.
+The GitHub repo is **public**. Do not publish the npm package until 2FA is on.
 
 Ondelan Scan v0.1 ships as:
 
 - npm CLI `ondelan-scan` (this repo, `packages/cli`)
-- static site at `scan.ondelan.com` (Firebase Hosting, `apps/web`)
+- static site at `https://jrking365.github.io/ondelan-scan/` (GitHub Pages, `apps/web`), later `https://scan.ondelan.com/`
 
-Nothing here is done by CI. You do each step yourself.
+CI deploys the landing page when `apps/web/**` or `.github/workflows/pages.yml` lands on `main`. npm publish is still a signed tag, not this agent.
 
 ## 0. Accounts you need
 
-- GitHub: `jrking365/ondelan-scan` (already exists, keep private)
+- GitHub: `jrking365/ondelan-scan` (public)
 - npmjs.com account or org
-- Google account with Firebase
 - DNS for `ondelan.com` (wherever the zone lives today)
 - Stripe Payment Links already exist (do not rotate them in copy without updating the repo)
+- Google account with Firebase: **later**, only if you add Cloud Functions. Hosting is GitHub Pages now.
 
 ## 1. npm account / org with 2FA, then publish
 
@@ -25,7 +25,7 @@ Nothing here is done by CI. You do each step yourself.
    - Create org `ondelan`
    - `npm login`
    - Add the package under that org later with `npm publish --access public` from a package name `@ondelan/scan` only if you rename. **v0.1 uses the unscoped name `ondelan-scan`.** Claim it before someone else does.
-4. From a clean checkout of `main` after this PR is merged:
+4. From a clean checkout of `main`:
 
    ```bash
    git pull origin main
@@ -65,59 +65,35 @@ If `ondelan-scan` is taken, stop and rename (for example `@ondelan/scan`) in `pa
 
 **Do not publish from this agent.** Jean publishes.
 
-## 2. Firebase project and Hosting site
+## 2. GitHub Pages (landing)
 
-1. https://console.firebase.google.com → Add project (suggested id: `ondelan-scan`)
-2. Disable Google Analytics if asked (the brochure collects nothing)
-3. Build Hosting:
-   - Product: **Hosting** → Get started
-   - Create a site named `ondelan-scan` (must match `firebase.json` `"site": "ondelan-scan"`)
-4. On your laptop:
+1. Settings → Pages → **Source: GitHub Actions**. Do this before or right after merging the Pages workflow. This agent does not change repo settings.
+2. Merge a PR that includes `.github/workflows/pages.yml` (or run **Pages → workflow_dispatch** on `main`).
+3. Confirm https://jrking365.github.io/ondelan-scan/ loads Home, Terms (`terms.html`), Privacy (`privacy.html`), and the copy button.
 
-   ```bash
-   npm i -g firebase-tools
-   firebase login
-   firebase use --add    # pick the project, alias default
-   ```
+Asset URLs are relative (`base: './'`). The same build works on the github.io project path and later at the root of `scan.ondelan.com`.
 
-   This rewrites `.firebaserc`. Commit that file if the project id is not a secret.
+**Do not commit a `CNAME` file until DNS for `scan.ondelan.com` exists.** If GitHub Pages sees a custom domain whose DNS is missing, github.io starts redirecting to that host and the site looks down.
 
-5. Build and deploy **from the repo root** (so `firebase.json` `"public": "apps/web/dist"` resolves):
+## 3. DNS for scan.ondelan.com (after Pages works on github.io)
 
-   ```bash
-   npm ci
-   npm run build -w @ondelan/scan-web
-   firebase deploy --only hosting
-   ```
-
-   Target: Hosting site `ondelan-scan`, public dir `apps/web/dist`.
-
-6. Confirm the default URL (`https://ondelan-scan.web.app` or `https://ondelan-scan.firebaseapp.com`) loads Home, Terms, Privacy, and the copy button.
-
-## 3. DNS for scan.ondelan.com
-
-1. In Firebase Hosting → the `ondelan-scan` site → **Add custom domain** → `scan.ondelan.com`
-2. Firebase will show records. Typical pattern:
-   - A records to Firebase IPs, **or**
-   - A CNAME from `scan` to `ondelan-scan.web.app` (follow the console; do not invent values)
-3. In the `ondelan.com` DNS zone, add exactly those records.
-4. Wait for HTTPS provisioning (Firebase issues the cert).
+1. **Jean** adds DNS: `CNAME scan → jrking365.github.io` (the `scan` name under `ondelan.com`).
+2. Wait until `dig scan.ondelan.com` shows that CNAME (propagation).
+3. **Lead** then sets the custom domain in GitHub: Settings → Pages → Custom domain `scan.ondelan.com` → **Enforce HTTPS**.
+4. Only after that, a follow-up can add `apps/web/public/CNAME` with `scan.ondelan.com` so Actions deploys keep the domain. Not in this change.
 5. Visit https://scan.ondelan.com and check:
    - `npx ondelan-scan` copy box
    - $149 / $29 / $499 Stripe links
-   - `/terms` and `/privacy`
+   - Terms and Privacy
    - `https://` padlock
 
 Optional: add `scan.ondelan.com` to the ondelan.com sitemap later. Not required for v0.1.
 
 ## 4. GitHub
 
-1. Keep the repository **private** for now.
+1. The repository is **public**.
 2. Settings → Branches: protect `main` (PR required, status checks: `lint · typecheck · test · build · secrets · pack`)
-3. When you are ready to go public (separate decision):
-   - Settings → Change repository visibility → Public
-   - Double-check Gitleaks is green and fixtures still contain only `FAKE` keys
-   - Add topics: `supabase`, `stripe`, `security`, `cli`
+3. Topics if missing: `supabase`, `stripe`, `security`, `cli`
 
 ## 5. Product copy you should eyeball
 
@@ -125,15 +101,20 @@ Optional: add `scan.ondelan.com` to the ondelan.com sitemap later. Not required 
 - `hello@ondelan.com` / `security@ondelan.com` inboxes exist
 - npm description and GitHub About: "Free local scanner for Supabase + Stripe + LLM apps. Scan only what you own."
 
-## 6. What this repo will not do for you
+## 6. Firebase (later, for Functions)
+
+`firebase.json` still describes Hosting for a future Cloud Functions project. Do **not** deploy Hosting now. When you need callable functions, create the Firebase project then; keep the brochure on GitHub Pages.
+
+## 7. What this repo will not do for you
 
 - It does not `npm publish`
-- It does not `firebase deploy`
-- It does not change GitHub visibility
+- It does not enable GitHub Pages in repo settings
+- It does not add a `CNAME` file
 - It does not create DNS records
+- It does not `firebase deploy`
 - It does not create the npm org or 2FA
 
-## 7. Smoke after launch
+## 8. Smoke after launch
 
 ```bash
 npx ondelan-scan --help
