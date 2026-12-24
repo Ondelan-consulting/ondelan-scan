@@ -73,7 +73,7 @@ export const terminalReporter: Reporter = {
     lines.push("");
 
     if (report.findings.length) {
-      lines.push("Prompt for Cursor / Lovable / Bolt (copy-paste):");
+      lines.push("Paste-ready prompt for any chat AI: pass --format prompt");
       lines.push(
         "  You are patching MY repo. Apply only the copy-paste fixes above. Do not push. Do not apply SQL to production. Label every change suggested, unreviewed.",
       );

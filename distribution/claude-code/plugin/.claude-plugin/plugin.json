@@ -1,0 +1,10 @@
+{
+  "name": "ondelan-scan",
+  "description": "Local Ondelan Scan MCP. Read-only. Scan only projects you own. A quiet report is not a security guarantee.",
+  "version": "0.1.0",
+  "author": {
+    "name": "Ondelan Conseil",
+    "email": "hello@ondelan.com"
+  },
+  "homepage": "https://ondelan.com/scan/"
+}

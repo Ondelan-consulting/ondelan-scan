@@ -5,8 +5,7 @@
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
-    "ondelan-scan": "./dist/cli.js",
-    "ondelan-scan-mcp": "./dist/mcp.js"
+    "ondelan-scan": "./dist/cli.js"
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

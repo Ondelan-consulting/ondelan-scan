@@ -1,0 +1,23 @@
+# Prepared Docker MCP Catalog / mcp-registry entry. Do not open the catalog PR
+# from this agent. Spec: https://github.com/docker/mcp-gateway/blob/main/docs/server-entry-spec.md
+# Catalog contributing: https://github.com/docker/mcp-registry/blob/main/CONTRIBUTING.md
+
+name: ondelan-scan
+title: Ondelan Scan
+type: server
+image: mcp/ondelan-scan
+description: Local security scanner for vibe-coded apps (Supabase, Stripe, LLM APIs). Read-only stdio MCP. Scan only projects you own.
+disableNetwork: true
+meta:
+  category: security
+  tags:
+    - security
+    - supabase
+    - stripe
+about:
+  title: Ondelan Scan
+  description: Free local scanner. A quiet report is not a security guarantee.
+source:
+  project: https://github.com/Ondelan-consulting/ondelan-scan
+config:
+  description: No API keys. Mount or copy the project you own and pass its path to scan_project.

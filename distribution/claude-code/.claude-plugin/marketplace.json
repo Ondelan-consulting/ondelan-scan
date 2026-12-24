@@ -1,0 +1,17 @@
+{
+  "name": "ondelan-scan",
+  "description": "Ondelan Scan: local, read-only security scanner MCP and agent pointers. Scan only projects you own.",
+  "owner": {
+    "name": "Ondelan-consulting",
+    "email": "hello@ondelan.com",
+    "url": "https://ondelan.com"
+  },
+  "plugins": [
+    {
+      "name": "ondelan-scan",
+      "description": "MCP stdio server plus scan-only-what-you-own instructions. Does not auto-apply patches.",
+      "source": "./plugin",
+      "homepage": "https://ondelan.com/scan/"
+    }
+  ]
+}

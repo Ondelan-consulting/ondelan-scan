@@ -39,7 +39,7 @@ Not checked / available in the paid review:
   - Hosted continuous scans + updated attack-pattern feed (S17 watchlist)
   - Human-signed report
 
-Prompt for Cursor / Lovable / Bolt (copy-paste):
+Paste-ready prompt for any chat AI: pass --format prompt
   You are patching MY repo. Apply only the copy-paste fixes above. Do not push. Do not apply SQL to production. Label every change suggested, unreviewed.
 
 ## Next step

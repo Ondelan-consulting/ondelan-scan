@@ -37,6 +37,7 @@ node packages/cli/dist/cli.js --path ./your-app --no-write
 npx ondelan-scan --path ./your-app                  # writes reports into ./your-app/.ondelan/
 npx ondelan-scan --format json --no-write | jq .summary
 npx ondelan-scan --format sarif --no-write > ondelan-scan.sarif
+npx ondelan-scan --format prompt --no-write
 npx ondelan-scan --list-checks
 ```
 
@@ -114,7 +115,7 @@ npx ondelan-scan --fail-on none                 # report only; always exit 0 for
 
 `--active` sends GET/HEAD only to an origin you prove you own (`--db` match or `/.well-known/ondelan-scan.txt`) plus `--i-own-this`. No writes. No brute force.
 
-Pre-commit: see [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml). MCP: `npx ondelan-scan-mcp`.
+Pre-commit: see [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml). MCP (any editor): `npx ondelan-scan-mcp`. Install snippets: [docs/integrations.md](docs/integrations.md). `npx ondelan-scan init --agent cursor|claude|copilot|codex|gemini|all` writes missing MCP + instruction files only. `--format prompt` is a paste-ready prompt for any chat AI.
 
 ## Reports
 

@@ -17,6 +17,8 @@ export function baseOpts(path: string, extra: Partial<CliOptions> = {}): CliOpti
     help: false,
     version: false,
     listChecks: false,
+    init: false,
+    dryRun: false,
     path,
     out: extra.out ?? mkdtempSync(join(tmpdir(), "ondelan-out-")),
     outExplicit: extra.outExplicit ?? true,

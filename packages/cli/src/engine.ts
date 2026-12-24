@@ -346,7 +346,9 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
           ? (rendered.get("markdown") ?? "")
           : format === "html"
             ? (rendered.get("html") ?? "")
-            : terminal;
+            : format === "prompt"
+              ? (rendered.get("prompt") ?? "")
+              : terminal;
 
   return { report, filesWritten, fixBranch, terminal, stdout };
 }

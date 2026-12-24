@@ -5,6 +5,9 @@ Free local scanner for vibe-coded apps built on Supabase, Stripe, and an LLM API
 | Path | What it is |
 | --- | --- |
 | `packages/cli` | npm package `ondelan-scan` (`npx ondelan-scan`) |
+| `packages/mcp` | npm package `ondelan-scan-mcp` (vendor-neutral stdio MCP) |
+| `docs/integrations.md` | Install snippets for Cursor, Claude, VS Code, Copilot, Codex, Gemini, Zed, Cline, Continue, Windsurf |
+| `distribution/` | Prepared (not submitted) MCP Registry / Smithery / Cursor Directory / Docker catalog / awesome-mcp / Claude plugin marketplace |
 | `packages/cli/src/checks/<id>/` | Code detectors |
 | `skills/*.yaml` | Declarative rules (auto-loaded) |
 | `skills/<id>/SKILL.md` | Agent Skills (Cursor/Claude) |
@@ -28,6 +31,9 @@ Free local scanner for vibe-coded apps built on Supabase, Stripe, and an LLM API
 - Redact secrets and connection strings to a prefix plus the last 4 characters
 - Never write "secure" / "safe" as a verdict; say "no issues found by these checks"
 - `--fix` prints **suggested, unreviewed** patches (git unchanged). `--fix-commit` writes them on a new local git branch after a printed NOTICE; never push; never apply SQL
+- MCP (`packages/mcp`) is read-only local scan; no `--db` / `--active` / `--online` / auto-fix
+- `ondelan-scan init --agent` writes missing agent/MCP files only (never overwrites)
+- `--format prompt` is a paste-ready, vendor-neutral fix prompt (redacted)
 - Paid work (cross-user IDOR, Jean-reviewed fixes, hosted feed, signed reports) stays out of this repo. CTA links only.
 - Fixture keys contain `FAKE`. Real secrets must never enter git
 - Nothing health-related in examples
@@ -40,4 +46,7 @@ npm test
 npm run build
 npx ondelan-scan --list-checks
 npx ondelan-scan --path packages/cli/tests/fixtures/supabase-policy-too-broad/vulnerable
+npx ondelan-scan --format prompt --no-write
+npx ondelan-scan init --agent all --dry-run
+npx ondelan-scan-mcp
 ```

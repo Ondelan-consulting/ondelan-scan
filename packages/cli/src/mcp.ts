@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Minimal MCP stdio server. Local scan only. No telemetry. No network unless
- * the caller passes --online / --db / --active through the tool arguments.
+ * Legacy JSON-lines MCP handler kept for unit tests.
+ * The official vendor-neutral stdio server is packages/mcp (`npx ondelan-scan-mcp`),
+ * which speaks the MCP protocol via @modelcontextprotocol/sdk.
+ * Local scan only. No telemetry. This handler does not enable --online / --db / --active.
  */
 
 import { handleMcp, type Rpc } from "./mcp-rpc.js";
