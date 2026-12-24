@@ -1,0 +1,20 @@
+id: s8-user-metadata-roles
+skill: S8
+title: Roles or plans taken from user-editable user_metadata
+severity: high
+category: rls-leaks
+mode: static
+source_title: "Supabase user_metadata is user-editable"
+source_url: "https://leakcade.com/guides/supabase-user-metadata/"
+description: "raw_user_meta_data can be updated by the user. Roles belong in app_metadata or a table."
+fix: "Store role/plan/org in app_metadata (service_role only) or public.profiles with RLS. Never read auth.jwt() -> user_metadata for authorization."
+not_checked: "Whether a user already escalated. Two-account verification is a paid review."
+patterns:
+  - glob: "**/*.{ts,tsx,js,jsx,sql}"
+    regex: "user_metadata\\s*[.\\[]\\s*['\"]?(role|plan|org_id|is_admin|admin)"
+    flags: "gi"
+    message: "Authorization reads user_metadata, which the signed-in user can update."
+  - glob: "**/*.sql"
+    regex: "auth\\.jwt\\(\\)\\s*->>?\\s*'user_metadata'"
+    flags: "g"
+    message: "RLS policy reads JWT user_metadata instead of app_metadata."

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability in Ondelan Scan
+    url: mailto:security@ondelan.com
+    about: Do not file public issues for vulnerabilities. Email security@ondelan.com.
+  - name: Human review (paid)
+    url: https://buy.stripe.com/9B614m3410SL8SB1xwfw405
+    about: Get a human-signed AI Security Review in 48h, with fixes, $149 USD.
+  - name: Ondelan Conseil
+    url: https://ondelan.com
+    about: Bilingual AI operations partner in Quebec.

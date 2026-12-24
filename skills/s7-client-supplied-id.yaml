@@ -1,0 +1,16 @@
+id: s7-client-supplied-id
+skill: S7
+title: Server route trusts a client-supplied user id with an elevated key
+severity: high
+category: unauthenticated-routes
+mode: static
+source_title: "Vibe-coded apps: SECURITY DEFINER / client-supplied ids"
+source_url: "https://justinmckelvey.com/blog/best-security-scanners-for-vibe-coded-apps"
+description: "Static IDOR gadget: request body user_id plus service_role client, no session compare."
+fix: "Ignore client user ids. Use auth.getUser() and query as that user. Cross-user tests are a paid review."
+not_checked: "Two-account live IDOR. That is paid, not an exploit kit in this repo."
+patterns:
+  - glob: "**/*.{ts,tsx,js}"
+    regex: "SERVICE_ROLE[\\s\\S]{0,400}(req\\.(body|json)|user_id|userId)"
+    flags: "gi"
+    message: "Handler uses the service role together with a request-supplied user id."

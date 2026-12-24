@@ -1,0 +1,68 @@
+{
+  "name": "ondelan-scan",
+  "version": "0.1.0",
+  "description": "Free local security scanner for vibe-coded apps built on Supabase, Stripe, and LLM APIs. By Ondelan Conseil.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "ondelan-scan": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "skills"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-skills.mjs",
+    "prepack": "node scripts/copy-skills.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src tests --ext .ts",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "keywords": [
+    "ondelan",
+    "supabase",
+    "stripe",
+    "rls",
+    "security",
+    "scanner",
+    "llm",
+    "webhook"
+  ],
+  "author": "Ondelan Conseil <hello@ondelan.com> (https://ondelan.com)",
+  "homepage": "https://scan.ondelan.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jrking365/ondelan-scan.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/jrking365/ondelan-scan/issues"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "@types/node": "^22.10.2",
+    "@types/pg": "^8.11.10",
+    "eslint": "^9.17.0",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.1",
+    "vitest": "^2.1.8"
+  }
+}

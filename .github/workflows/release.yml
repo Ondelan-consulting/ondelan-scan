@@ -1,0 +1,57 @@
+# Publish ondelan-scan to npm with provenance.
+# Jean: enable npm trusted publishing for this GitHub repo + workflow
+# (https://docs.npmjs.com/trusted-publishers) and 2FA on the npm account.
+# Do not store an npm token. This workflow does not run until you push a v* tag.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions: {}
+
+jobs:
+  publish:
+    name: npm publish --provenance
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 20
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: Install
+        run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Gitleaks
+        run: |
+          set -euo pipefail
+          VER=8.24.3
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz" -o /tmp/gitleaks.tgz
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          /tmp/gitleaks detect --source . --verbose --redact --exit-code 1 --config .gitleaks.toml
+
+      - name: Publish ondelan-scan with provenance
+        working-directory: packages/cli
+        run: npm publish --access public --provenance
+        env:
+          NPM_CONFIG_PROVENANCE: true

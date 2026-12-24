@@ -1,0 +1,41 @@
+# Ondelan Scan (repo map)
+
+Free local scanner for vibe-coded apps built on Supabase, Stripe, and an LLM API. Lead magnet for Ondelan Conseil (https://ondelan.com). Apache-2.0. No license key. No paid tier in the tool. Findings are never paywalled.
+
+| Path | What it is |
+| --- | --- |
+| `packages/cli` | npm package `ondelan-scan` (`npx ondelan-scan`) |
+| `packages/cli/src/checks/<id>/` | Code detectors |
+| `skills/*.yaml` | Declarative rules (auto-loaded) |
+| `skills/<id>/SKILL.md` | Agent Skills (Cursor/Claude) |
+| `.cursor/skills`, `.claude/skills` | Featured copies (S1, S3, S6, S12, S13) |
+| `packages/cli/src/reporters/` | Report plugins. Seam for a future hosted reporter |
+| `packages/cli/src/integrations/` | Integration plugins (none shipped). Seam for a future hosted product |
+| `packages/cli/tests/fixtures/` | Vulnerable / safe fake apps per check (`FAKE` keys only) |
+| `apps/web` | Static landing page (Vite). Firebase Hosting via `firebase.json` |
+| `docs/LAUNCH.md` | Steps only Jean can do (npm trusted publishing, DNS, deploy) |
+| `docs/intrusion-skills.md` | S1–S21 free vs paid catalog |
+| `.github/workflows/ci.yml` | Lint, typecheck, test, build, Gitleaks, packed CLI smoke |
+| `.github/workflows/release.yml` | Tag `v*` → `npm publish --provenance` (OIDC). Do not run until Jean enables trusted publishing |
+
+## Rules of the road
+
+- Scan only projects you own (CLI banner, README, Terms)
+- No network except `--db` (read-only), proven-owned `--active`, and optional `--online` registry GETs
+- No telemetry
+- Redact secrets and connection strings to the first 6 characters
+- Never write "secure" / "safe" as a verdict; say "no issues found by these checks"
+- `--fix` writes **suggested, unreviewed** patches on a new local git branch; never push; never apply SQL
+- Paid work (cross-user IDOR, Jean-reviewed fixes, hosted feed, signed reports) stays out of this repo. CTA links only.
+- Fixture keys contain `FAKE`. Real secrets must never enter git
+- No Dialogue product copy. Nothing health-related in examples
+- Marketing copy: no em dashes
+
+## Commands
+
+```bash
+npm test
+npm run build
+npx ondelan-scan --list-checks
+npx ondelan-scan --path packages/cli/tests/fixtures/supabase-policy-too-broad/vulnerable
+```

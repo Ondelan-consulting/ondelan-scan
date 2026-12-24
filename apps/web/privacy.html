@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Privacy · Ondelan Scan</title>
+    <meta name="description" content="Ondelan Scan runs on your machine. We collect nothing from the CLI." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <header class="site-header container">
+      <a class="wordmark" href="/">ondelan<span>.</span> scan</a>
+      <nav><a href="/">Home</a><a href="/terms">Terms</a></nav>
+    </header>
+    <main class="container legal">
+      <h1>Privacy</h1>
+      <p class="updated">Ondelan Conseil, Quebec. Last updated 24 December 2026. Law 25 (Loi 25) from day one.</p>
+      <h2>The scanner collects nothing</h2>
+      <p>
+        <code>npx ondelan-scan</code> runs on your computer. It does not create an account, does not include a
+        license key, and does not send telemetry, crash reports, or source code to Ondelan. The only network calls it
+        may make are the ones you ask for: a read-only session to a Postgres URL you pass with <code>--db</code>,
+        optional read-only GET/HEAD requests to an origin you pass with <code>--active</code> after you prove you own
+        it, and optional npm registry lookups if you pass <code>--online</code>.
+      </p>
+      <p>
+        Reports are written next to your project. We never see them. Secrets and connection strings are redacted to
+        the first six characters inside those files.
+      </p>
+      <h2>This website</h2>
+      <p>
+        This landing page is static hosting. There is no account, no contact form, and no analytics pixel from
+        Ondelan. Your browser may still talk to the font provider if the page loads Source Sans 3, and to Stripe if
+        you follow a checkout link. Those services have their own policies.
+      </p>
+      <h2>If you buy a human review</h2>
+      <p>
+        Payment is processed by Stripe. We receive the information Stripe shares for that purchase (typically email
+        and billing details) so we can deliver the work. Client data you later send for a review remains yours. We do
+        not use it to train models.
+      </p>
+      <h2>Contact</h2>
+      <p>
+        Ondelan Conseil, Quebec.
+        <a href="mailto:hello@ondelan.com">hello@ondelan.com</a>.
+        Privacy questions can use the same address.
+      </p>
+    </main>
+    <footer class="site-footer container">
+      <p>© 2026 Ondelan Conseil, Quebec</p>
+      <nav><a href="/">Home</a><a href="/terms">Terms</a></nav>
+    </footer>
+  </body>
+</html>

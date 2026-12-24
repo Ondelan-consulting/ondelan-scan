@@ -1,0 +1,20 @@
+id: s11-firebase-open-rules
+skill: S11
+title: Firebase rules open or in test mode
+severity: critical
+category: firebase
+mode: static
+source_title: "Firebase misconfiguration, 125M+ records"
+source_url: "https://authnull.com/resources/blog/firebase-misconfiguration-125-million-records"
+description: "Parses firestore.rules / storage.rules for allow read, write if true or timed test mode."
+fix: "Require request.auth != null and resource ownership. Remove if request.time < debug windows before launch."
+not_checked: "Live Firebase project rules that are not in this repo."
+patterns:
+  - glob: "**/*.{rules,json}"
+    regex: "allow[^\\n]*:\\s*if\\s+true"
+    flags: "gi"
+    message: "Firebase rule allows read/write if true."
+  - glob: "**/*.rules"
+    regex: "request\\.time\\s*<"
+    flags: "g"
+    message: "Firebase test-mode window (request.time < ...) is still present."
