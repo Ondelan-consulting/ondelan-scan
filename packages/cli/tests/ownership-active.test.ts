@@ -143,6 +143,7 @@ describe("engine refuses --active without proof", () => {
         iOwnThis: false,
         proveOwnership: false,
         online: false,
+        verbose: false,
       }),
     ).rejects.toThrow(/i-own-this/);
   });

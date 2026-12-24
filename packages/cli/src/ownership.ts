@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -5,6 +8,7 @@ import { net } from "./net.js";
 import { redactConnectionString, redactSecret } from "./redact.js";
 
 const TOKEN_FILE = ".ondelan-scan-ownership";
+const TOKEN_RE = /^ondelan-scan:([^:\s]+):([0-9a-f]{32})$/i;
 
 export interface OwnershipInput {
   url: string;
@@ -17,21 +21,39 @@ export type OwnershipResult =
   | { ok: true; target: URL; method: "db" | "well-known" }
   | { ok: false; reason: string; exitCode: number };
 
+export function parseHttpUrl(raw: string): { ok: true; url: URL } | { ok: false; reason: string } {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return { ok: false, reason: `Invalid --url: ${raw}` };
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") {
+    return { ok: false, reason: "--url must be http or https" };
+  }
+  return { ok: true, url };
+}
+
+function sslDisabled(connectionString: string): boolean {
+  return /(?:^|[?&])sslmode=disable(?:&|$)/i.test(connectionString) || /(?:^|[?&])ssl=false(?:&|$)/i.test(connectionString);
+}
+
+export function isVerifiedSupabaseDbHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  return /^db\.[a-z0-9]+\.supabase\.co$/.test(h) || h.endsWith(".pooler.supabase.com");
+}
+
 export function supabaseRefFromDb(connectionString: string): string | undefined {
   try {
-    const withProto = connectionString.includes("://")
-      ? connectionString
-      : `postgres://${connectionString}`;
+    const withProto = connectionString.includes("://") ? connectionString : `postgres://${connectionString}`;
     const u = new URL(withProto);
-    const user = u.username || "";
-    const m = /[^.]*\.([a-z0-9]+)$/i.exec(user);
-    if (m?.[1]) return m[1].toLowerCase();
-    const host = u.hostname.toLowerCase();
-    const fromHost = /^db\.([a-z0-9]+)\.supabase\.co$/i.exec(host);
+    if (!isVerifiedSupabaseDbHost(u.hostname)) return undefined;
+    const fromHost = /^db\.([a-z0-9]+)\.supabase\.co$/i.exec(u.hostname);
     if (fromHost?.[1]) return fromHost[1].toLowerCase();
-    const pooler = /([a-z0-9]+)\.pooler\.supabase\.com$/i.exec(host);
-    if (pooler?.[1] && user.includes(".")) {
-      return user.split(".").pop()?.toLowerCase();
+    const user = u.username || "";
+    const fromUser = /^postgres\.([a-z0-9]+)$/i.exec(user) || /\.([a-z0-9]+)$/i.exec(user);
+    if (fromUser?.[1] && u.hostname.toLowerCase().endsWith(".pooler.supabase.com")) {
+      return fromUser[1].toLowerCase();
     }
   } catch {
     return undefined;
@@ -42,6 +64,34 @@ export function supabaseRefFromDb(connectionString: string): string | undefined 
 export function supabaseRefFromUrl(url: URL): string | undefined {
   const m = /^([a-z0-9]+)\.supabase\.co$/i.exec(url.hostname);
   return m?.[1]?.toLowerCase();
+}
+
+/** `--db` proves ownership only for a matching Supabase host over TLS. Never substring-match. */
+export function dbOwnershipProof(
+  connectionString: string,
+  target: URL,
+): { ok: true; ref: string } | { ok: false; reason: string } {
+  if (sslDisabled(connectionString)) {
+    return { ok: false, reason: "--db ownership proof requires TLS (do not pass sslmode=disable)" };
+  }
+  let dbUrl: URL;
+  try {
+    dbUrl = new URL(connectionString.includes("://") ? connectionString : `postgres://${connectionString}`);
+  } catch {
+    return { ok: false, reason: "Invalid --db connection string" };
+  }
+  if (!isVerifiedSupabaseDbHost(dbUrl.hostname)) {
+    return {
+      ok: false,
+      reason: "--db ownership proof only accepts db.<ref>.supabase.co or *.pooler.supabase.com hosts",
+    };
+  }
+  const dbRef = supabaseRefFromDb(connectionString);
+  const urlRef = supabaseRefFromUrl(target);
+  if (!dbRef || !urlRef || dbRef !== urlRef) {
+    return { ok: false, reason: "--db project ref does not match --url" };
+  }
+  return { ok: true, ref: dbRef };
 }
 
 export function tokenPath(root: string): string {
@@ -60,6 +110,12 @@ export function readOwnershipToken(root: string): string | undefined {
   return readFileSync(p, "utf8").trim();
 }
 
+export function parseOwnershipToken(token: string): { hostname: string; nonce: string } | undefined {
+  const m = TOKEN_RE.exec(token.trim());
+  if (!m?.[1] || !m[2]) return undefined;
+  return { hostname: m[1], nonce: m[2] };
+}
+
 export function proveOwnershipInstructions(url: URL, token: string): string {
   return [
     "OWNERSHIP PROOF",
@@ -72,25 +128,16 @@ export function proveOwnershipInstructions(url: URL, token: string): string {
     "Then run:",
     `  npx ondelan-scan --active --url ${url.origin} --i-own-this`,
     "",
-    "Or pass --db with a read-only connection to the same Supabase project.",
+    "Or pass --db with a TLS connection to db.<ref>.supabase.co / *.pooler.supabase.com for the same project.",
     "Active mode only targets this origin. Scan only projects you own.",
   ].join("\n");
 }
 
-function hostsMatch(a: string, b: string): boolean {
-  return a.toLowerCase() === b.toLowerCase();
-}
-
 export async function proveOwnership(input: OwnershipInput): Promise<OwnershipResult> {
-  let target: URL;
-  try {
-    target = new URL(input.url);
-  } catch {
-    return { ok: false, reason: `Invalid --url: ${input.url}`, exitCode: 2 };
-  }
-  if (target.protocol !== "https:" && target.protocol !== "http:") {
-    return { ok: false, reason: "--url must be http or https", exitCode: 2 };
-  }
+  const parsed = parseHttpUrl(input.url);
+  if (!parsed.ok) return { ok: false, reason: parsed.reason, exitCode: 2 };
+  const target = parsed.url;
+
   if (!input.iOwnThis) {
     return {
       ok: false,
@@ -101,22 +148,8 @@ export async function proveOwnership(input: OwnershipInput): Promise<OwnershipRe
   }
 
   if (input.db) {
-    const dbRef = supabaseRefFromDb(input.db);
-    const urlRef = supabaseRefFromUrl(target);
-    if (dbRef && urlRef && dbRef === urlRef) {
-      return { ok: true, target, method: "db" };
-    }
-    try {
-      const dbUrl = new URL(input.db.includes("://") ? input.db : `postgres://${input.db}`);
-      if (hostsMatch(dbUrl.hostname, target.hostname)) {
-        return { ok: true, target, method: "db" };
-      }
-    } catch {
-      /* well-known fallback */
-    }
-    if (dbRef && target.hostname.toLowerCase().includes(dbRef)) {
-      return { ok: true, target, method: "db" };
-    }
+    const proof = dbOwnershipProof(input.db, target);
+    if (proof.ok) return { ok: true, target, method: "db" };
   }
 
   const token = readOwnershipToken(input.root);
@@ -124,11 +157,12 @@ export async function proveOwnership(input: OwnershipInput): Promise<OwnershipRe
     return {
       ok: false,
       reason:
-        "No ownership proof. Run `npx ondelan-scan --prove-ownership --url <origin>` and publish the token, or pass --db for the same Supabase project.",
+        "No ownership proof. Run `npx ondelan-scan --prove-ownership --url <origin>` and publish the token, or pass --db for the same Supabase project (TLS, supabase host).",
       exitCode: 2,
     };
   }
-  if (!token.includes(target.hostname)) {
+  const fields = parseOwnershipToken(token);
+  if (!fields || fields.hostname.toLowerCase() !== target.hostname.toLowerCase()) {
     return {
       ok: false,
       reason: `Ownership token is bound to a different host than ${target.hostname}. Generate a new token for this URL.`,

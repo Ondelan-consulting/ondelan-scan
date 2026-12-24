@@ -1,10 +1,27 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import { rlsHardeningFix } from "../../fix/templates.js";
 import { finding, type Check, type DbQuery, type Finding } from "../types.js";
+import {
+  SQL_ANON_GRANTS,
+  SQL_DEFINER_EXEC_ANON,
+  SQL_DEFINER_NO_SEARCH_PATH,
+  SQL_NO_POLICIES,
+  SQL_NO_RLS,
+  SQL_OPEN_POLICIES,
+  SQL_PUBLIC_BUCKETS,
+  SQL_STORAGE_OBJECT_POLICIES,
+  SQL_USER_METADATA_POLICIES,
+  SQL_VIEWS_NO_INVOKER,
+} from "./queries.js";
 
 async function safeRows<T>(db: DbQuery, sql: string): Promise<T[]> {
   try {
     return await db.rows<T>(sql);
-  } catch {
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (/refusing|only accepts SELECT/i.test(msg)) throw err;
     return [];
   }
 }
@@ -35,16 +52,7 @@ const check: Check = {
     const db = ctx.db;
     const findings: Finding[] = [];
 
-    const noRls = await safeRows<{ schemaname: string; tablename: string }>(
-      db,
-      `SELECT n.nspname AS schemaname, c.relname AS tablename
-       FROM pg_class c
-       JOIN pg_namespace n ON n.oid = c.relnamespace
-       WHERE c.relkind = 'r'
-         AND n.nspname IN ('public', 'graphql_public')
-         AND c.relrowsecurity = false
-       ORDER BY 1, 2`,
-    );
+    const noRls = await safeRows<{ schemaname: string; tablename: string }>(db, SQL_NO_RLS);
     for (const row of noRls) {
       findings.push(
         finding(check.meta, {
@@ -57,17 +65,7 @@ const check: Check = {
       );
     }
 
-    const noPolicies = await safeRows<{ tablename: string; schemaname: string }>(
-      db,
-      `SELECT t.schemaname, t.tablename
-       FROM pg_tables t
-       LEFT JOIN pg_policies p
-         ON t.schemaname = p.schemaname AND t.tablename = p.tablename
-       WHERE t.schemaname IN ('public', 'graphql_public')
-         AND t.rowsecurity = true
-         AND p.policyname IS NULL
-       ORDER BY 1, 2`,
-    );
+    const noPolicies = await safeRows<{ tablename: string; schemaname: string }>(db, SQL_NO_POLICIES);
     for (const row of noPolicies) {
       findings.push(
         finding(check.meta, {
@@ -91,14 +89,7 @@ const check: Check = {
       with_check: string | null;
     }>(
       db,
-      `SELECT schemaname, tablename, policyname, roles::text AS roles, cmd, qual, with_check
-       FROM pg_policies
-       WHERE schemaname IN ('public', 'graphql_public')
-         AND (
-           coalesce(qual, '') ~* '^\\s*\\(?true\\)?\\s*$'
-           OR coalesce(with_check, '') ~* '^\\s*\\(?true\\)?\\s*$'
-         )
-       ORDER BY 1, 2, 3`,
+      SQL_OPEN_POLICIES,
     );
     for (const row of openPolicies) {
       findings.push(
@@ -119,16 +110,7 @@ const check: Check = {
       args: string;
     }>(
       db,
-      `SELECT n.nspname AS schema,
-              p.proname AS function_name,
-              pg_get_function_identity_arguments(p.oid) AS args
-       FROM pg_proc p
-       JOIN pg_namespace n ON n.oid = p.pronamespace
-       WHERE n.nspname IN ('public', 'graphql_public')
-         AND p.prosecdef = true
-         AND (p.proconfig IS NULL OR NOT EXISTS (
-           SELECT 1 FROM unnest(p.proconfig) cfg WHERE cfg LIKE 'search_path=%'
-         ))`,
+      SQL_DEFINER_NO_SEARCH_PATH,
     );
     for (const row of definerOk) {
       findings.push(
@@ -145,12 +127,7 @@ const check: Check = {
 
     const views = await safeRows<{ view_name: string; reloptions: string[] | null }>(
       db,
-      `SELECT c.relname AS view_name, c.reloptions
-       FROM pg_class c
-       JOIN pg_namespace n ON n.oid = c.relnamespace
-       WHERE n.nspname IN ('public', 'graphql_public')
-         AND c.relkind = 'v'
-         AND (c.reloptions IS NULL OR NOT ('security_invoker=true' = ANY (c.reloptions)))`,
+      SQL_VIEWS_NO_INVOKER,
     );
     for (const row of views) {
       findings.push(
@@ -167,7 +144,7 @@ const check: Check = {
 
     const buckets = await safeRows<{ id: string; name: string; public: boolean }>(
       db,
-      `SELECT id::text, name, public FROM storage.buckets ORDER BY public DESC, name`,
+      SQL_PUBLIC_BUCKETS,
     );
     for (const row of buckets) {
       if (!row.public) continue;
@@ -185,13 +162,7 @@ const check: Check = {
 
     const objectPolicies = await safeRows<{ policyname: string; roles: string; cmd: string; qual: string | null }>(
       db,
-      `SELECT policyname, roles::text AS roles, cmd, qual
-       FROM pg_policies
-       WHERE schemaname = 'storage' AND tablename = 'objects'
-         AND (
-           roles::text ~* 'anon|public'
-           OR coalesce(qual, '') ~* '^\\s*\\(?true\\)?\\s*$'
-         )`,
+      SQL_STORAGE_OBJECT_POLICIES,
     );
     for (const row of objectPolicies) {
       findings.push(
@@ -208,10 +179,7 @@ const check: Check = {
 
     const userMeta = await safeRows<{ tablename: string; policyname: string; qual: string | null }>(
       db,
-      `SELECT tablename, policyname, qual
-       FROM pg_policies
-       WHERE schemaname IN ('public', 'graphql_public')
-         AND coalesce(qual, '') ~* 'user_metadata'`,
+      SQL_USER_METADATA_POLICIES,
     );
     for (const row of userMeta) {
       findings.push(
@@ -228,12 +196,7 @@ const check: Check = {
 
     const grants = await safeRows<{ grantee: string; table_name: string; privilege_type: string }>(
       db,
-      `SELECT grantee, table_name, privilege_type
-       FROM information_schema.role_table_grants
-       WHERE table_schema = 'public'
-         AND grantee IN ('anon', 'public')
-         AND privilege_type IN ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
-       ORDER BY table_name, grantee, privilege_type`,
+      SQL_ANON_GRANTS,
     );
     for (const row of grants) {
       findings.push(
@@ -250,15 +213,7 @@ const check: Check = {
 
     const execAnon = await safeRows<{ schema: string; function_name: string; args: string }>(
       db,
-      `SELECT n.nspname AS schema,
-              p.proname AS function_name,
-              pg_get_function_identity_arguments(p.oid) AS args
-       FROM pg_proc p
-       JOIN pg_namespace n ON n.oid = p.pronamespace
-       WHERE n.nspname IN ('public', 'graphql_public')
-         AND p.prosecdef = true
-         AND (has_function_privilege('anon', p.oid, 'EXECUTE')
-           OR has_function_privilege('public', p.oid, 'EXECUTE'))`,
+      SQL_DEFINER_EXEC_ANON,
     );
     for (const row of execAnon) {
       findings.push(

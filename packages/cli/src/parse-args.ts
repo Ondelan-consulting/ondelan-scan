@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 export interface CliOptions {
   help: boolean;
   version: boolean;
@@ -13,6 +16,7 @@ export interface CliOptions {
   iOwnThis: boolean;
   proveOwnership: boolean;
   online: boolean;
+  verbose: boolean;
 }
 
 function takeValue(argv: string[], i: number, flag: string): { value: string; next: number } {
@@ -39,7 +43,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     iOwnThis: false,
     proveOwnership: false,
     online: false,
+    verbose: false,
   };
+
+  let dbEnvName: string | undefined;
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i] ?? "";
@@ -74,6 +81,13 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
         i = r.next;
         break;
       }
+      case "--db-env":
+      case "--db-from-env": {
+        const r = takeValue(argv, i, flag);
+        dbEnvName = r.value;
+        i = r.next;
+        break;
+      }
       case "--json":
         opts.json = true;
         break;
@@ -104,6 +118,9 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       case "--online":
         opts.online = true;
         break;
+      case "--verbose":
+        opts.verbose = true;
+        break;
       default:
         if (a.startsWith("-")) {
           throw new Error(`Unknown flag: ${a}`);
@@ -112,10 +129,15 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     }
   }
 
-  if (!opts.db && env.DATABASE_URL) {
-    opts.db = env.DATABASE_URL;
+  if (!opts.db && dbEnvName) {
+    const fromEnv = env[dbEnvName];
+    if (!fromEnv) {
+      throw new Error(`${dbEnvName} is not set (passed via --db-env)`);
+    }
+    opts.db = fromEnv;
   }
-  if (!opts.anonKey && env.SUPABASE_ANON_KEY) {
+
+  if (!opts.anonKey && opts.active && env.SUPABASE_ANON_KEY) {
     opts.anonKey = env.SUPABASE_ANON_KEY;
   }
   return opts;
@@ -130,7 +152,8 @@ export function helpText(): string {
 Options:
   --path <dir>          Project to scan (default: cwd)
   --out <dir>           Where to write reports (default: cwd)
-  --db <postgres-url>   Read-only live DB scan (or env DATABASE_URL)
+  --db <postgres-url>   Read-only live DB scan (never read from DATABASE_URL unless you pass --db-env)
+  --db-env <NAME>       Use the named env var as --db (e.g. --db-env DATABASE_URL)
   --json                Also write ondelan-scan-report.json
   --fix                 Write suggested, unreviewed patches on a NEW local git branch
                         (never pushes, never applies SQL)
@@ -141,12 +164,13 @@ Options:
   --i-own-this          Consent: you own the --url / --db project
   --prove-ownership     Generate a well-known token for --url
   --online              Allow read-only npm registry lookups (slopsquat existence)
+  --verbose             List skipped paths (unreadable files, escaped/cyclic symlinks)
   -h, --help            Show this help
   -v, --version         Print version
 
 Hard rules:
   Only scan projects you own.
-  No telemetry. No network except --db, proven-owned --active, and --online registry GETs.
-  Secrets and connection strings are redacted to the first 6 characters.
+  No telemetry. No network except explicit --db / --db-env, proven-owned --active, and --online registry GETs.
+  Secrets and connection strings are redacted to a prefix plus the last 4 characters.
 `;
 }

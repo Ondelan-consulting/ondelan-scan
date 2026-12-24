@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import { net } from "../../net.js";
 import { redactSecret } from "../../redact.js";
 import { finding, type Check, type Finding } from "../types.js";

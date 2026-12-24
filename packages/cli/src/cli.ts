@@ -1,18 +1,27 @@
 #!/usr/bin/env node
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import { resolve } from "node:path";
 import { printBanner } from "./banner.js";
 import { formatCheckList, loadChecks } from "./checks/loader.js";
 import { runScan } from "./engine.js";
-import { generateOwnershipToken, proveOwnershipInstructions } from "./ownership.js";
+import { generateOwnershipToken, parseHttpUrl, proveOwnershipInstructions } from "./ownership.js";
 import { helpText, parseArgs } from "./parse-args.js";
+import { redactText } from "./redact.js";
 import { getVersion } from "./version.js";
+
+function fail(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  return redactText(raw);
+}
 
 async function main(argv: string[]): Promise<number> {
   let opts;
   try {
     opts = parseArgs(argv);
   } catch (err) {
-    process.stderr.write(`${err instanceof Error ? err.message : err}\n\n${helpText()}`);
+    process.stderr.write(`${fail(err)}\n\n${helpText()}`);
     return 2;
   }
 
@@ -37,9 +46,13 @@ async function main(argv: string[]): Promise<number> {
       process.stderr.write("--prove-ownership requires --url <origin>\n");
       return 2;
     }
-    const url = new URL(opts.url);
-    const token = generateOwnershipToken(resolve(opts.path), url);
-    process.stdout.write(`${proveOwnershipInstructions(url, token)}\n`);
+    const parsed = parseHttpUrl(opts.url);
+    if (!parsed.ok) {
+      process.stderr.write(`${parsed.reason}\n`);
+      return 2;
+    }
+    const token = generateOwnershipToken(resolve(opts.path), parsed.url);
+    process.stdout.write(`${proveOwnershipInstructions(parsed.url, token)}\n`);
     return 0;
   }
 
@@ -52,7 +65,7 @@ async function main(argv: string[]): Promise<number> {
     );
     return result.report.summary.critical + result.report.summary.high > 0 ? 1 : 0;
   } catch (err) {
-    process.stderr.write(`${err instanceof Error ? err.message : err}\n`);
+    process.stderr.write(`${fail(err)}\n`);
     return 2;
   }
 }
@@ -60,7 +73,7 @@ async function main(argv: string[]): Promise<number> {
 main(process.argv.slice(2)).then(
   (code) => process.exit(code),
   (err) => {
-    process.stderr.write(`${err}\n`);
+    process.stderr.write(`${fail(err)}\n`);
     process.exit(2);
   },
 );

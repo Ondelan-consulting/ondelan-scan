@@ -1,5 +1,9 @@
-import { readdir, readFile, stat } from "node:fs/promises";
-import { join, relative, sep } from "node:path";
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
+import { accessSync, constants, existsSync, lstatSync, statSync } from "node:fs";
+import { lstat, readdir, readFile, realpath, stat } from "node:fs/promises";
+import { join, relative, resolve, sep } from "node:path";
 
 export type FileKind =
   | "client"
@@ -17,6 +21,24 @@ export interface IndexedFile {
   content: string;
 }
 
+export interface WalkSkip {
+  relPath: string;
+  reason: string;
+}
+
+export interface ProjectIndex {
+  files: IndexedFile[];
+  skipped: WalkSkip[];
+}
+
+export class ScanPathError extends Error {
+  readonly exitCode = 2;
+  constructor(message: string) {
+    super(message);
+    this.name = "ScanPathError";
+  }
+}
+
 const SKIP_DIRS = new Set([
   "node_modules",
   ".git",
@@ -26,6 +48,15 @@ const SKIP_DIRS = new Set([
   ".pnpm-store",
   "ondelan-scan-patches",
   ".firebase",
+  ".venv",
+  "venv",
+  "vendor",
+  "target",
+  ".nuxt",
+  ".svelte-kit",
+  ".expo",
+  ".vercel",
+  ".output",
 ]);
 
 const SKIP_FILES = new Set([
@@ -66,6 +97,38 @@ const MAX_BYTES = 2_000_000;
 function extOf(name: string): string {
   const i = name.lastIndexOf(".");
   return i >= 0 ? name.slice(i).toLowerCase() : "";
+}
+
+function isInsideRoot(rootReal: string, targetReal: string): boolean {
+  const prefix = rootReal.endsWith(sep) ? rootReal : rootReal + sep;
+  return targetReal === rootReal || targetReal.startsWith(prefix);
+}
+
+export function assertProjectRoot(path: string): string {
+  const abs = resolve(path);
+  if (!existsSync(abs)) {
+    throw new ScanPathError(`--path not found: ${abs}`);
+  }
+  let st;
+  try {
+    st = statSync(abs);
+  } catch {
+    throw new ScanPathError(`--path is not readable: ${abs}`);
+  }
+  if (!st.isDirectory()) {
+    throw new ScanPathError(`--path is a file, not a directory: ${abs}`);
+  }
+  try {
+    accessSync(abs, constants.R_OK | constants.X_OK);
+  } catch {
+    throw new ScanPathError(`--path is not readable: ${abs}`);
+  }
+  try {
+    lstatSync(abs);
+  } catch {
+    throw new ScanPathError(`--path is not readable: ${abs}`);
+  }
+  return abs;
 }
 
 export function classify(relPath: string, content: string): FileKind {
@@ -109,70 +172,155 @@ export function classify(relPath: string, content: string): FileKind {
   return "other";
 }
 
-export async function indexProject(root: string): Promise<IndexedFile[]> {
-  const out: IndexedFile[] = [];
+function shouldIndexFile(name: string): boolean {
+  if (SKIP_FILES.has(name)) return false;
+  if (name.startsWith("ondelan-scan-report.")) return false;
+  const ext = extOf(name);
+  const isEnv = name === ".env" || name.startsWith(".env.");
+  const specialName =
+    name === "SKILL.md" ||
+    name === ".gitignore" ||
+    name === "config.toml" ||
+    name.endsWith(".rules") ||
+    name === "settings.json" ||
+    name === "settings.local.json";
+  return TEXT_EXT.has(ext) || isEnv || name.endsWith(".map") || specialName;
+}
+
+export async function indexProject(root: string): Promise<ProjectIndex> {
+  const rootAbs = resolve(root);
+  const files: IndexedFile[] = [];
+  const skipped: WalkSkip[] = [];
+  let rootReal: string;
+  try {
+    rootReal = await realpath(rootAbs);
+  } catch {
+    throw new ScanPathError(`--path is not readable: ${rootAbs}`);
+  }
+  const seenDirs = new Set<string>();
+
+  const relOf = (abs: string) => relative(rootAbs, abs).split(sep).join("/") || ".";
+
+  const skip = (abs: string, reason: string) => {
+    skipped.push({ relPath: relOf(abs), reason });
+  };
+
+  async function addFile(abs: string): Promise<void> {
+    let st;
+    try {
+      st = await stat(abs);
+    } catch {
+      skip(abs, "unreadable");
+      return;
+    }
+    if (st.size > MAX_BYTES) {
+      skip(abs, "too large");
+      return;
+    }
+    let content: string;
+    try {
+      content = await readFile(abs, "utf8");
+    } catch {
+      skip(abs, "unreadable");
+      return;
+    }
+    if (content.includes("\u0000")) return;
+    const relPath = relative(rootAbs, abs);
+    files.push({
+      absPath: abs,
+      relPath,
+      kind: classify(relPath, content),
+      content,
+    });
+  }
 
   async function walk(dir: string): Promise<void> {
+    let dirReal: string;
+    try {
+      dirReal = await realpath(dir);
+    } catch {
+      skip(dir, "unreadable");
+      return;
+    }
+    if (!isInsideRoot(rootReal, dirReal)) {
+      skip(dir, "symlink escapes project root");
+      return;
+    }
+    if (seenDirs.has(dirReal)) {
+      if (relOf(dir) !== relOf(dirReal)) skip(dir, "symlink cycle");
+      return;
+    }
+    seenDirs.add(dirReal);
+
     let entries;
     try {
       entries = await readdir(dir, { withFileTypes: true });
     } catch {
+      skip(dir, "unreadable");
       return;
     }
+
     for (const entry of entries) {
       const abs = join(dir, entry.name);
+      let isLink = entry.isSymbolicLink();
+      if (!isLink) {
+        try {
+          isLink = (await lstat(abs)).isSymbolicLink();
+        } catch {
+          skip(abs, "unreadable");
+          continue;
+        }
+      }
+
+      if (isLink) {
+        let followed;
+        try {
+          followed = await stat(abs);
+        } catch {
+          skip(abs, "unreadable symlink");
+          continue;
+        }
+        if (followed.isDirectory()) {
+          if (SKIP_DIRS.has(entry.name)) continue;
+          await walk(abs);
+          continue;
+        }
+        if (followed.isFile()) {
+          if (!shouldIndexFile(entry.name)) continue;
+          let targetReal: string;
+          try {
+            targetReal = await realpath(abs);
+          } catch {
+            skip(abs, "unreadable symlink");
+            continue;
+          }
+          if (!isInsideRoot(rootReal, targetReal)) {
+            skip(abs, "symlink escapes project root");
+            continue;
+          }
+          await addFile(abs);
+        }
+        continue;
+      }
+
       if (entry.isDirectory()) {
         if (SKIP_DIRS.has(entry.name)) continue;
         if (entry.name === ".next") {
-          await walk(join(abs, "static")).catch(() => undefined);
-          await walk(join(abs, "server")).catch(() => undefined);
+          await walk(join(abs, "static"));
+          await walk(join(abs, "server"));
           continue;
         }
         await walk(abs);
         continue;
       }
       if (!entry.isFile()) continue;
-      if (SKIP_FILES.has(entry.name)) continue;
-      if (entry.name.startsWith("ondelan-scan-report.")) continue;
-      const ext = extOf(entry.name);
-      const isEnv = entry.name === ".env" || entry.name.startsWith(".env.");
-      const specialName =
-        entry.name === "SKILL.md" ||
-        entry.name === ".gitignore" ||
-        entry.name === "config.toml" ||
-        entry.name.endsWith(".rules") ||
-        entry.name === "settings.json" ||
-        entry.name === "settings.local.json";
-      if (!TEXT_EXT.has(ext) && !isEnv && !entry.name.endsWith(".map") && !specialName) continue;
-
-      let st;
-      try {
-        st = await stat(abs);
-      } catch {
-        continue;
-      }
-      if (st.size > MAX_BYTES) continue;
-
-      let content: string;
-      try {
-        content = await readFile(abs, "utf8");
-      } catch {
-        continue;
-      }
-      if (content.includes("\u0000")) continue;
-
-      const relPath = relative(root, abs);
-      out.push({
-        absPath: abs,
-        relPath,
-        kind: classify(relPath, content),
-        content,
-      });
+      if (!shouldIndexFile(entry.name)) continue;
+      await addFile(abs);
     }
   }
 
-  await walk(root);
-  return out;
+  await walk(rootAbs);
+  return { files, skipped };
 }
 
 export function lineAt(content: string, index: number): number {

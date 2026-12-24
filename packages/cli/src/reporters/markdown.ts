@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import { ctaMarkdown } from "../cta.js";
 import type { Reporter, ScanReport } from "./types.js";
 import { CATEGORY_LABEL } from "./types.js";

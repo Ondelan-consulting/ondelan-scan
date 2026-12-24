@@ -4,7 +4,7 @@ title = "ondelan-scan"
 useDefault = true
 
 [allowlist]
-description = "Fixture keys are obviously fake (contain FAKE) and live only under tests/fixtures"
+description = "Fixture and unit-test keys are obviously fake (contain FAKE)"
 regexes = [
   '''FAKE''',
   '''FAKESIGNATURE''',
@@ -14,5 +14,5 @@ regexes = [
   '''FAKEHISTORY''',
 ]
 paths = [
-  '''packages/cli/tests/fixtures/''',
+  '''packages/cli/tests/''',
 ]

@@ -18,13 +18,14 @@ Free local scanner for vibe-coded apps built on Supabase, Stripe, and an LLM API
 | `.github/workflows/ci.yml` | Lint, typecheck, test, build, Gitleaks, packed CLI smoke |
 | `.github/workflows/release.yml` | Tag `v*` → `npm publish --provenance` (OIDC). Do not run until Jean enables trusted publishing |
 | `.github/workflows/pages.yml` | Push to `main` (apps/web) → GitHub Pages. Jean enables Pages in settings |
+| `.github/workflows/scorecard.yml` | OpenSSF Scorecard on `main` (publish results; SARIF upload is best-effort) |
 
 ## Rules of the road
 
 - Scan only projects you own (CLI banner, README, Terms)
 - No network except `--db` (read-only), proven-owned `--active`, and optional `--online` registry GETs
 - No telemetry
-- Redact secrets and connection strings to the first 6 characters
+- Redact secrets and connection strings to a prefix plus the last 4 characters
 - Never write "secure" / "safe" as a verdict; say "no issues found by these checks"
 - `--fix` writes **suggested, unreviewed** patches on a new local git branch; never push; never apply SQL
 - Paid work (cross-user IDOR, Jean-reviewed fixes, hosted feed, signed reports) stays out of this repo. CTA links only.

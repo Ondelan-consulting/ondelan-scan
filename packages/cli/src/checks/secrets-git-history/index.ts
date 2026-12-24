@@ -1,5 +1,8 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import { spawnSync } from "node:child_process";
-import { redactSecret } from "../../redact.js";
+import { redactText } from "../../redact.js";
 import { isGitRepo } from "../../fix.js";
 import { finding, type Check, type Finding } from "../types.js";
 
@@ -47,7 +50,7 @@ const check: Check = {
       const key = `${file}:${ln}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      const snippet = redactSecret(parts.slice(3).join(":").trim());
+      const snippet = redactText(parts.slice(3).join(":").trim());
       findings.push(
         finding(check.meta, {
           title: `Secret-like token in git history (${file})`,

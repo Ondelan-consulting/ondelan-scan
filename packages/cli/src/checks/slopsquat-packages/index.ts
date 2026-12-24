@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import { finding, type Check, type Finding } from "../types.js";
 import { net } from "../../net.js";
 
@@ -157,7 +160,7 @@ const check: Check = {
               );
             }
           } catch {
-            /* registry optional */
+            ctx.recordSkip?.("slopsquat-packages:registry", "skipped (network unavailable)");
           }
         }
       }

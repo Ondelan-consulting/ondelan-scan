@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import type { Category, Finding, Severity } from "../checks/types.js";
 
 export interface NotChecked {
@@ -20,6 +23,7 @@ export interface ScanReport {
   paidReview: { id: string; title: string; reason: string }[];
   summary: Record<Severity, number> & { total: number };
   notes: string[];
+  skipped: { relPath: string; reason: string }[];
 }
 
 export interface Reporter {

@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import { rlsHardeningFix } from "../../fix/templates.js";
 import { parseCreatedTables, rlsEnabledTables } from "../_shared/sql.js";
 import { finding, type Check, type Finding } from "../types.js";

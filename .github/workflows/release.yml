@@ -25,6 +25,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -36,6 +37,25 @@ jobs:
       - name: Install
         run: npm ci
 
+      - name: Audit
+        run: npm audit --audit-level=moderate
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Tag matches package version
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME#v}"
+          PKG="$(node -p "require('./packages/cli/package.json').version")"
+          if [ "$TAG" != "$PKG" ]; then
+            echo "git tag $GITHUB_REF_NAME does not match packages/cli version $PKG" >&2
+            exit 1
+          fi
+
       - name: Test
         run: npm test
 
@@ -43,12 +63,7 @@ jobs:
         run: npm run build
 
       - name: Gitleaks
-        run: |
-          set -euo pipefail
-          VER=8.24.3
-          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${VER}/gitleaks_${VER}_linux_x64.tar.gz" -o /tmp/gitleaks.tgz
-          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
-          /tmp/gitleaks detect --source . --verbose --redact --exit-code 1 --config .gitleaks.toml
+        run: bash .github/scripts/install-gitleaks.sh
 
       - name: Publish ondelan-scan with provenance
         working-directory: packages/cli

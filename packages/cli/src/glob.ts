@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 /** Minimal glob: `**`, `*`, and `{a,b}` braces. Paths use `/`. */
 export function matchGlob(relPath: string, glob: string): boolean {
   const path = relPath.replace(/\\/g, "/");

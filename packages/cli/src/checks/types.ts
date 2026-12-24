@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import type { IndexedFile } from "../walk.js";
 import type { ScanFetch } from "../net.js";
 
@@ -71,6 +74,7 @@ export interface ScanContext {
   db?: DbQuery;
   active?: ActiveTarget;
   online?: boolean;
+  recordSkip?(checkId: string, reason: string): void;
 }
 
 export interface Check {

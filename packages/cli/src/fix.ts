@@ -1,7 +1,11 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import type { PatchFile } from "./checks/types.js";
+import { redactText } from "./redact.js";
 
 function git(cwd: string, args: string[]): { status: number; stdout: string; stderr: string } {
   const r = spawnSync("git", args, { cwd, encoding: "utf8" });
@@ -55,7 +59,7 @@ export function applyFixesLocalBranch(
   for (const p of unique.values()) {
     const abs = join(repoRoot, p.relativePath);
     mkdirSync(dirname(abs), { recursive: true });
-    writeFileSync(abs, p.contents, "utf8");
+    writeFileSync(abs, redactText(p.contents), "utf8");
     written.push(p.relativePath);
   }
 

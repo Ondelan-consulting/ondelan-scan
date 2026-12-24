@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Paid work lives outside this repository. The free CLI never paywalls a finding.
  * These items appear in every report under "not checked / available in the paid review".

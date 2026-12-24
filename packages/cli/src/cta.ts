@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 export const CTA = {
   primary: {
     title: "Get a human-signed AI Security Review in 48h, with fixes, $149 USD",
