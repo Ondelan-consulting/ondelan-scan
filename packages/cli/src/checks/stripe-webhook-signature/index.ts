@@ -8,7 +8,8 @@ import { stripeWebhookFix } from "../../fix/templates.js";
 
 function isWebhookFile(rel: string, content: string): boolean {
   const n = rel.replace(/\\/g, "/").toLowerCase();
-  if (n.includes("webhook")) return true;
+  if (/\.(md|yaml|yml|toml)$/i.test(n)) return false;
+  if (n.includes("webhook") && /\.(ts|tsx|js|jsx|mjs|cjs)$/i.test(n)) return true;
   if (has(content, /stripe-signature/i) && has(content, /stripe/i)) return true;
   if (has(content, /checkout\.session\.completed|customer\.subscription\.|invoice\.payment_failed/)) {
     return has(content, /stripe/i) || n.includes("stripe");

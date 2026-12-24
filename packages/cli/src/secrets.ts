@@ -1,0 +1,106 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
+/** Unified secret-material patterns. Identifiers (SERVICE_ROLE, env names) are not secrets. */
+
+export interface SecretHit {
+  id: string;
+  title: string;
+  value: string;
+  index: number;
+}
+
+interface Spec {
+  id: string;
+  title: string;
+  /** JavaScript regex with `g` for detectors. */
+  js: RegExp;
+  /** POSIX ERE fragment for `git grep -E`. */
+  git: string;
+}
+
+export const SECRET_SPECS: Spec[] = [
+  { id: "stripe-secret", title: "Stripe secret key", js: /\bsk_(?:live|test)_[A-Za-z0-9]{8,}/g, git: "sk_(live|test)_[A-Za-z0-9]{8,}" },
+  { id: "stripe-restricted", title: "Stripe restricted key", js: /\brk_(?:live|test)_[A-Za-z0-9]{8,}/g, git: "rk_(live|test)_[A-Za-z0-9]{8,}" },
+  { id: "stripe-webhook", title: "Stripe webhook secret", js: /\bwhsec_[A-Za-z0-9]{8,}/g, git: "whsec_[A-Za-z0-9]{8,}" },
+  { id: "anthropic", title: "Anthropic API key", js: /\bsk-ant-[A-Za-z0-9_-]{8,}/g, git: "sk-ant-[A-Za-z0-9_-]{8,}" },
+  { id: "openai-proj", title: "OpenAI API key", js: /\bsk-proj-[A-Za-z0-9_-]{8,}/g, git: "sk-proj-[A-Za-z0-9_-]{8,}" },
+  { id: "openai-legacy", title: "OpenAI-style API key", js: /\bsk-[A-Za-z0-9]{20,}/g, git: "sk-[A-Za-z0-9]{20,}" },
+  { id: "groq", title: "Groq API key", js: /\bgsk_[A-Za-z0-9]{8,}/g, git: "gsk_[A-Za-z0-9]{8,}" },
+  { id: "supabase-secret", title: "Supabase secret key", js: /\bsb_secret_[A-Za-z0-9_-]{8,}/g, git: "sb_secret_[A-Za-z0-9_-]{8,}" },
+  { id: "supabase-publishable-secret", title: "Supabase secret (sbp_)", js: /\bsbp_[A-Za-z0-9]{8,}/g, git: "sbp_[A-Za-z0-9]{8,}" },
+  { id: "github-pat", title: "GitHub PAT", js: /\bghp_[A-Za-z0-9]{20,}/g, git: "ghp_[A-Za-z0-9]{20,}" },
+  { id: "github-fine-pat", title: "GitHub fine-grained PAT", js: /\bgithub_pat_[A-Za-z0-9_]{20,}/g, git: "github_pat_[A-Za-z0-9_]{20,}" },
+  { id: "aws-access", title: "AWS access key", js: /\bAKIA[0-9A-Z]{16}\b/g, git: "AKIA[0-9A-Z]{16}" },
+  { id: "slack", title: "Slack token", js: /\bxox[bpas]-[A-Za-z0-9-]{10,}/g, git: "xox[bpas]-[A-Za-z0-9-]{10,}" },
+  { id: "google-ai", title: "Google API key", js: /\bAIza[A-Za-z0-9_-]{20,}/g, git: "AIza[A-Za-z0-9_-]{20,}" },
+  {
+    id: "postgres-url",
+    title: "Postgres URL with password",
+    js: /\bpostgres(?:ql)?:\/\/[^\s"'`/:]+:[^\s"'`@/]{4,}@[^\s"'`/]+[^\s"'`]*/g,
+    git: "postgres(ql)?://[^[:space:]\"'/:]+[:][^[:space:]\"'@/]{4,}@[^[:space:]\"'/]+",
+  },
+  {
+    id: "mysql-url",
+    title: "MySQL URL with password",
+    js: /\bmysql:\/\/[^\s"'`/:]+:[^\s"'`@/]+@[^\s"'`/]+[^\s"'`]*/g,
+    git: "mysql://[^[:space:]\"'/:]+[:][^[:space:]\"'@/]+@[^[:space:]\"'/]+",
+  },
+  {
+    id: "mongo-url",
+    title: "MongoDB URL with password",
+    js: /\bmongodb(?:\+srv)?:\/\/[^\s"'`/:]+:[^\s"'`@/]+@[^\s"'`/]+[^\s"'`]*/g,
+    git: "mongodb(\\+srv)?://[^[:space:]\"'/:]+[:][^[:space:]\"'@/]+@[^[:space:]\"'/]+",
+  },
+  {
+    id: "jwt",
+    title: "JWT",
+    js: /\beyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g,
+    git: "eyJ[A-Za-z0-9_-]+\\.eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+",
+  },
+];
+
+export const SECRETISH = new RegExp(SECRET_SPECS.map((s) => s.js.source).join("|"), "g");
+
+export function gitHistoryPattern(): string {
+  return SECRET_SPECS.map((s) => s.git).join("|");
+}
+
+export function decodeJwtPayload(token: string): Record<string, unknown> | undefined {
+  const parts = token.split(".");
+  if (parts.length < 2 || !parts[1]) return undefined;
+  try {
+    const padded = parts[1].replace(/-/g, "+").replace(/_/g, "/") + "===".slice((parts[1].length + 3) % 4);
+    return JSON.parse(Buffer.from(padded, "base64").toString("utf8")) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+}
+
+export function jwtRole(token: string): string {
+  return String(decodeJwtPayload(token)?.role ?? "");
+}
+
+export function matchSecrets(content: string): SecretHit[] {
+  const hits: SecretHit[] = [];
+  for (const spec of SECRET_SPECS) {
+    const re = new RegExp(spec.js.source, "g");
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(content)) !== null) {
+      const value = m[0];
+      if (spec.id === "openai-legacy" && (/^sk_(?:live|test)_/.test(value) || value.startsWith("sk-ant-") || value.startsWith("sk-proj-"))) {
+        continue;
+      }
+      if (spec.id === "jwt") {
+        const role = jwtRole(value);
+        if (role === "anon" || role === "authenticated") continue;
+      }
+      hits.push({ id: spec.id, title: spec.title, value, index: m.index });
+    }
+  }
+  return hits;
+}
+
+export function containsSecretMaterial(content: string): boolean {
+  return matchSecrets(content).length > 0;
+}

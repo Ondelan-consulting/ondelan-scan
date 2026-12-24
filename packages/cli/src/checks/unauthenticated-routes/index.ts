@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { evidence } from "../../walk.js";
-import { AUTH_CHECK, STRIPE_SIGNATURE, has } from "../_shared/text.js";
+import { AUTH_CHECK, GET_SESSION_ONLY, STRIPE_SIGNATURE, has } from "../_shared/text.js";
 import { finding, type Check, type Finding } from "../types.js";
 
 function looksLikeHandler(rel: string, content: string): boolean {
@@ -41,11 +41,24 @@ const check: Check = {
       if (has(file.content, STRIPE_SIGNATURE)) continue;
       if (has(file.content, AUTH_CHECK)) continue;
       const idx = file.content.search(/Deno\.serve|export\s+async\s+function\s+(GET|POST)|serve\s*\(/);
+      if (has(file.content, GET_SESSION_ONLY)) {
+        findings.push(
+          finding(check.meta, {
+            ruleId: "get-session",
+            severity: "high",
+            title: "API/edge handler uses getSession() instead of getUser()",
+            evidence: evidence(file, idx >= 0 ? idx : file.content.search(GET_SESSION_ONLY)),
+            message: `${file.relPath} calls getSession() on the server. Supabase documents that getSession() reads unverified cookies; use getUser() or getClaims() for authorization.`,
+            fix: "Replace getSession() with auth.getUser() (or getClaims()) and return 401 before any data access.",
+          }),
+        );
+        continue;
+      }
       findings.push(
         finding(check.meta, {
           title: "API/edge handler has no authentication check",
           evidence: evidence(file, idx >= 0 ? idx : 0),
-          message: `${file.relPath} looks like an HTTP handler and never calls getUser, getSession, or an equivalent. Unauthenticated callers can invoke it.`,
+          message: `${file.relPath} looks like an HTTP handler and never calls getUser / getServerSession / getClaims. Unauthenticated callers can invoke it. createServerClient() only constructs a client.`,
           fix: "Require a user (auth.getUser() / getServerSession) and return 401 before any data access. Webhooks should verify signatures instead of session cookies.",
         }),
       );

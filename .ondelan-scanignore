@@ -1,0 +1,22 @@
+# reason: check fixtures and unit tests are intentionally vulnerable or assemble fake keys
+packages/cli/tests/**
+
+# reason: compiled CLI output is not a user app bundle
+packages/cli/dist/**
+
+# reason: this repository is the scanner implementation (patterns, docs, skills), not a target app
+packages/cli/src/**
+skills/**
+.claude/**
+.cursor/**
+docs/**
+.github/**
+.gitleaks.toml
+SECURITY.md
+AGENTS.md
+README.md
+CONTRIBUTING.md
+CODE_OF_CONDUCT.md
+NOTICE
+LICENSE
+apps/web/**

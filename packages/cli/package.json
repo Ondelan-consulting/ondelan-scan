@@ -54,6 +54,7 @@
     "url": "https://github.com/jrking365/ondelan-scan/issues"
   },
   "dependencies": {
+    "libpg-query": "18.3.0",
     "pg": "8.16.3"
   },
   "devDependencies": {

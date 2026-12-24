@@ -17,6 +17,8 @@ import { getVersion } from "./version.js";
 import type { CliOptions } from "./parse-args.js";
 import { redactDeep, redactText } from "./redact.js";
 import { PAID_REVIEW_ITEMS } from "./paid.js";
+import { initSqlParser } from "./checks/_shared/sql.js";
+import { evidencePath, loadScanIgnore, matchingIgnore } from "./ignore.js";
 
 function labelUnreviewed(fix: string): string {
   if (/suggested,\s*unreviewed/i.test(fix)) return fix;
@@ -46,7 +48,16 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
   const root = assertProjectRoot(opts.path);
   const outDir = resolve(opts.out);
   const checks = [...(await loadChecks()), ...(extras.extraChecks ?? [])];
-  const { files, skipped } = await indexProject(root);
+  await initSqlParser();
+  const ignoreRules = loadScanIgnore(root);
+  const indexed = await indexProject(root);
+  const skipped = [...indexed.skipped];
+  const files = indexed.files.filter((f) => {
+    const hit = matchingIgnore(f.relPath.replace(/\\/g, "/"), ignoreRules);
+    if (!hit) return true;
+    skipped.push({ relPath: f.relPath.replace(/\\/g, "/"), reason: `ignored (${hit.reason})` });
+    return false;
+  });
 
   const notChecked: NotChecked[] = [];
   const checked: string[] = [];
@@ -115,7 +126,9 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
           }
         },
       });
-      findings.push(...found);
+      findings.push(
+        ...found.filter((f) => !matchingIgnore(evidencePath(f.evidence), ignoreRules)),
+      );
       checked.push(check.meta.id);
       if (found.length && check.suggestFix) {
         try {

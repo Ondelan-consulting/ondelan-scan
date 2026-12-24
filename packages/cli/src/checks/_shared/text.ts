@@ -38,10 +38,14 @@ export const RATE_LIMIT =
   /rateLimit|rate[_-]?limit|ratelimit|maxRequestsPerMinute|requests_today|upstash\/ratelimit|slidingWindow\s*\(/i;
 
 export const SPEND_CAP =
-  /maxDailyTokens|tokens_used|llm_usage|spend\s*cap|budget|enforceLlmBudget|maxOutputTokens|daily.?token/i;
+  /maxDailyTokens|tokens_used|llm_usage|enforceLlmBudget|maxOutputTokens|daily.?token/i;
 
 export const AUTH_CHECK =
-  /getUser\s*\(|getSession\s*\(|auth\(\s*\)|getServerSession|createServerClient|requireAuth|authorize\s*\(|verifyToken|getClaims\s*\(/i;
+  /getUser\s*\(|auth\(\s*\)|getServerSession|requireAuth|authorize\s*\(|verifyToken|getClaims\s*\(/i;
+
+export const GET_SESSION_ONLY = /getSession\s*\(/;
+
+export const CODE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs|sql)$/i;
 
 export const STRIPE_SIGNATURE =
   /constructEvent(?:Async)?\s*\(/;
