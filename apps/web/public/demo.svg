@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" role="img" aria-labelledby="title desc">
+  <title id="title">Ondelan Scan demo</title>
+  <desc id="desc">npx ondelan-scan on the supabase-policy-too-broad fixture reports two critical findings. A quiet report is not a security guarantee.</desc>
+  <rect width="720" height="420" rx="10" fill="#1b2a25"/>
+  <circle cx="22" cy="22" r="6" fill="#8b2e2e"/>
+  <circle cx="42" cy="22" r="6" fill="#c4a35a"/>
+  <circle cx="62" cy="22" r="6" fill="#67816a"/>
+  <text x="88" y="27" fill="#d6dad0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="12">ondelan-scan</text>
+  <text x="24" y="56" fill="#d9b875" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13">$ npx ondelan-scan --path ./packages/cli/tests/fixtures/supabase-policy-too-broad/vulnerable --no-write</text>
+  <g font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#f6f5ef">
+    <text x="24" y="84">Ondelan Scan v0.1.0  ·  ondelan.com</text>
+    <text x="24" y="104" fill="#d9b875">ONLY SCAN PROJECTS YOU OWN.</text>
+    <text x="24" y="132">Findings: 2  (critical 2, high 0, medium 0, low 0)</text>
+    <text x="24" y="160" fill="#e07070" font-weight="700">CRITICAL</text>
+    <text x="24" y="182">  [supabase-policy-too-broad] Policy open_read on public.profiles is always true</text>
+    <text x="24" y="202" fill="#a8b4ad">    evidence: supabase/migrations/001.sql:3</text>
+    <text x="24" y="222">  [supabase-policy-too-broad] Policy open_write on public.profiles is always true</text>
+    <text x="24" y="242" fill="#a8b4ad">    evidence: supabase/migrations/001.sql:6</text>
+    <text x="24" y="274">A clean report means: no issues found by these checks.</text>
+    <text x="24" y="294">It does not mean the app is secure.</text>
+    <text x="24" y="326" fill="#d9b875">Get a human-signed AI Security Review in 48h, with fixes, $149 USD</text>
+  </g>
+  <rect x="0" y="0" width="720" height="420" rx="10" fill="none" stroke="#d9b875" stroke-opacity="0.35"/>
+</svg>

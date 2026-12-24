@@ -255,12 +255,12 @@ CREATE TABLE public.profiles (id uuid PRIMARY KEY);
     expect(rls.some((f) => /public\.profiles/.test(f.title))).toBe(true);
   });
 
-  it("QA13: README 30-second demo finding count matches a real run", async () => {
+  it("QA13: README demo finding count matches a real run", async () => {
     const readme = readFileSync(join(repoRoot, "README.md"), "utf8");
     const demoPath = join(repoRoot, "packages/cli/tests/fixtures/supabase-policy-too-broad/vulnerable");
     expect(readme).toMatch(/supabase-policy-too-broad\/vulnerable/);
     const result = await runScan(baseOpts(demoPath));
-    const demoBlock = readme.split("## 30-second demo")[1]?.split("## ")[0] ?? "";
+    const demoBlock = readme.split("## Demo")[1]?.split("## ")[0] ?? "";
     const listed = demoBlock.match(/\[supabase-policy-too-broad\]/g)?.length ?? 0;
     const actual = result.report.findings.filter((f) => f.checkId === "supabase-policy-too-broad").length;
     expect(listed, demoBlock).toBe(actual);

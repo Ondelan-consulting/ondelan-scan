@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 460" role="img" aria-labelledby="title desc">
+  <title id="title">Ondelan Scan HTML report (sample)</title>
+  <desc id="desc">Sample HTML report for the supabase-policy-too-broad fixture: two critical findings. Not a guarantee of security.</desc>
+  <rect width="720" height="460" fill="#f6f5ef"/>
+  <rect width="720" height="36" fill="#233e36"/>
+  <text x="24" y="24" fill="#d9b875" font-family="Georgia, Palatino, serif" font-size="13">ONLY SCAN PROJECTS YOU OWN.</text>
+  <text x="24" y="64" fill="#233e36" font-family="Georgia, Palatino, serif" font-size="22">ondelan. scan</text>
+  <text x="24" y="92" fill="#233e36" font-family="Georgia, Palatino, serif" font-size="28">Scan report</text>
+  <text x="24" y="114" fill="#58665e" font-family="Source Sans 3, Segoe UI, sans-serif" font-size="12">ondelan-scan 0.1.0 · fixture supabase-policy-too-broad/vulnerable</text>
+  <g font-family="Source Sans 3, Segoe UI, sans-serif" fill="#233e36">
+    <rect x="24" y="130" width="88" height="52" fill="#fff" stroke="#d6dad0"/>
+    <text x="36" y="152" font-size="18">2</text>
+    <text x="36" y="170" font-size="11" fill="#58665e">total</text>
+    <rect x="120" y="130" width="88" height="52" fill="#fff" stroke="#d6dad0"/>
+    <text x="132" y="152" font-size="18">2</text>
+    <text x="132" y="170" font-size="11" fill="#58665e">critical</text>
+    <rect x="216" y="130" width="88" height="52" fill="#fff" stroke="#d6dad0"/>
+    <text x="228" y="152" font-size="18">0</text>
+    <text x="228" y="170" font-size="11" fill="#58665e">high</text>
+  </g>
+  <rect x="24" y="198" width="672" height="100" fill="#fff" stroke="#d6dad0"/>
+  <rect x="24" y="198" width="4" height="100" fill="#8b2e2e"/>
+  <text x="40" y="220" fill="#8b2e2e" font-family="Source Sans 3, Segoe UI, sans-serif" font-size="11">CRITICAL · rls-leaks · supabase-policy-too-broad</text>
+  <text x="40" y="244" fill="#233e36" font-family="Georgia, Palatino, serif" font-size="16">Policy open_read on public.profiles is always true</text>
+  <text x="40" y="268" fill="#58665e" font-family="ui-monospace, Menlo, monospace" font-size="12">evidence: supabase/migrations/001.sql:3</text>
+  <text x="40" y="288" fill="#233e36" font-family="Source Sans 3, Segoe UI, sans-serif" font-size="12">USING (true) with roles: anon. Suggested, unreviewed fix.</text>
+  <rect x="24" y="310" width="672" height="100" fill="#fff" stroke="#d6dad0"/>
+  <rect x="24" y="310" width="4" height="100" fill="#8b2e2e"/>
+  <text x="40" y="332" fill="#8b2e2e" font-family="Source Sans 3, Segoe UI, sans-serif" font-size="11">CRITICAL · rls-leaks · supabase-policy-too-broad</text>
+  <text x="40" y="356" fill="#233e36" font-family="Georgia, Palatino, serif" font-size="16">Policy open_write on public.profiles is always true</text>
+  <text x="40" y="380" fill="#58665e" font-family="ui-monospace, Menlo, monospace" font-size="12">evidence: supabase/migrations/001.sql:6</text>
+  <text x="40" y="400" fill="#233e36" font-family="Source Sans 3, Segoe UI, sans-serif" font-size="12">WITH CHECK (true) with roles: public. Suggested, unreviewed fix.</text>
+  <text x="24" y="440" fill="#58665e" font-family="Source Sans 3, Segoe UI, sans-serif" font-size="12">No issues found by these checks is not a statement that the app is secure.</text>
+</svg>
