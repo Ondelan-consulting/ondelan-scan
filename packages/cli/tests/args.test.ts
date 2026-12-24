@@ -9,6 +9,15 @@ describe("parseArgs", () => {
     expect(o.fix).toBe(true);
     expect(o.listChecks).toBe(true);
     expect(o.online).toBe(true);
+    expect(o.fixCommit).toBe(false);
+  });
+
+  it("QA8: --fix is print-only; --fix-commit is the git-changing flag", () => {
+    expect(parseArgs(["--fix"], {}).fix).toBe(true);
+    expect(parseArgs(["--fix"], {}).fixCommit).toBe(false);
+    const commit = parseArgs(["--fix-commit"], {});
+    expect(commit.fix).toBe(true);
+    expect(commit.fixCommit).toBe(true);
   });
 
   it("does not pick DATABASE_URL unless --db-env is passed", () => {

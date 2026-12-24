@@ -26,8 +26,9 @@ export const htmlReporter: Reporter = {
   <p class="meta"><span class="sev">${esc(f.severity)}</span> · ${esc(CATEGORY_LABEL[f.category] ?? f.category)} · <code>${esc(f.checkId)}</code></p>
   <h3>${esc(f.title)}</h3>
   <p class="evidence">Evidence: <code>${esc(f.evidence)}</code></p>
-  <p>${esc(f.message)}</p>
-  <p><strong>Fix (suggested, unreviewed).</strong> ${esc(f.fix)}</p>
+  <p><strong>Why it matters.</strong> ${esc(f.message)}</p>
+  <p><strong>Copy-paste fix (suggested, unreviewed).</strong></p>
+  <pre>${esc(f.fix)}</pre>
   ${refs ? `<ul class="refs">${refs}</ul>` : ""}
 </article>`;
       })
@@ -71,6 +72,7 @@ export const htmlReporter: Reporter = {
     .cta a { color: var(--gold); }
     .button { display:inline-block; background:var(--gold); color:var(--ink); text-decoration:none; padding:.7rem 1rem; border-radius:3px; margin: .5rem .5rem 0 0; }
     .muted { color: var(--muted); font-size: .9rem; }
+    pre { background:#eef1ea; padding:.75rem 1rem; overflow:auto; font-size:.85rem; }
     footer { border-top:1px solid var(--line); color:var(--muted); font-size:.8rem; }
   </style>
 </head>

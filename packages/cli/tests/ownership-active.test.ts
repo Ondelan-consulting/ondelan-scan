@@ -138,6 +138,7 @@ describe("engine refuses --active without proof", () => {
         out: dir,
         json: false,
         fix: false,
+        fixCommit: false,
         active: true,
         url: "https://abcdxyz.supabase.co",
         iOwnThis: false,

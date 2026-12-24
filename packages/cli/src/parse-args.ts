@@ -10,6 +10,8 @@ export interface CliOptions {
   db?: string;
   json: boolean;
   fix: boolean;
+  /** Write patches on a new local git branch. Requires --fix. Prints a notice first. */
+  fixCommit: boolean;
   active: boolean;
   url?: string;
   anonKey?: string;
@@ -39,6 +41,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     out: process.cwd(),
     json: false,
     fix: false,
+    fixCommit: false,
     active: false,
     iOwnThis: false,
     proveOwnership: false,
@@ -93,6 +96,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
         break;
       case "--fix":
         opts.fix = true;
+        break;
+      case "--fix-commit":
+        opts.fix = true;
+        opts.fixCommit = true;
         break;
       case "--active":
         opts.active = true;
@@ -155,8 +162,9 @@ Options:
   --db <postgres-url>   Read-only live DB scan (never read from DATABASE_URL unless you pass --db-env)
   --db-env <NAME>       Use the named env var as --db (e.g. --db-env DATABASE_URL)
   --json                Also write ondelan-scan-report.json
-  --fix                 Write suggested, unreviewed patches on a NEW local git branch
-                        (never pushes, never applies SQL)
+  --fix                 Print suggested, unreviewed patches (git is not changed)
+  --fix-commit          Write those patches on a NEW local git branch (prints a notice;
+                        never pushes, never applies SQL)
   --list-checks         Print check ids and exit
   --active              Opt-in read-only probes against --url (ownership required)
   --url <origin>        Target origin for --active / --prove-ownership

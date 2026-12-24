@@ -40,8 +40,8 @@ export const terminalReporter: Reporter = {
         for (const f of group) {
           lines.push(`  [${f.checkId}] ${f.title}`);
           lines.push(`    evidence: ${f.evidence}`);
-          lines.push(`    ${f.message}`);
-          lines.push(`    fix: ${f.fix}`);
+          lines.push(`    Why it matters: ${f.message}`);
+          lines.push(`    Copy-paste fix: ${f.fix}`);
           lines.push("");
         }
       }
@@ -60,6 +60,14 @@ export const terminalReporter: Reporter = {
       lines.push(`  - ${p.title}`);
     }
     lines.push("");
+
+    if (report.findings.length) {
+      lines.push("Prompt for Cursor / Lovable / Bolt (copy-paste):");
+      lines.push(
+        "  You are patching MY repo. Apply only the copy-paste fixes above. Do not push. Do not apply SQL to production. Label every change suggested, unreviewed.",
+      );
+      lines.push("");
+    }
 
     lines.push(ctaMarkdown());
     return lines.join("\n");

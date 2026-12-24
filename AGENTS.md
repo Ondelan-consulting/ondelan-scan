@@ -27,7 +27,7 @@ Free local scanner for vibe-coded apps built on Supabase, Stripe, and an LLM API
 - No telemetry
 - Redact secrets and connection strings to a prefix plus the last 4 characters
 - Never write "secure" / "safe" as a verdict; say "no issues found by these checks"
-- `--fix` writes **suggested, unreviewed** patches on a new local git branch; never push; never apply SQL
+- `--fix` prints **suggested, unreviewed** patches (git unchanged). `--fix-commit` writes them on a new local git branch after a printed NOTICE; never push; never apply SQL
 - Paid work (cross-user IDOR, Jean-reviewed fixes, hosted feed, signed reports) stays out of this repo. CTA links only.
 - Fixture keys contain `FAKE`. Real secrets must never enter git
 - Nothing health-related in examples
