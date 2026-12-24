@@ -5,7 +5,7 @@ import { CTA } from "../cta.js";
 import { findingIdFor } from "../finding-id.js";
 import type { Finding } from "../checks/types.js";
 import type { Reporter, ScanReport } from "./types.js";
-import { CATEGORY_LABEL } from "./types.js";
+import { CATEGORY_LABEL, truncatedNotes } from "./types.js";
 
 const DISCLAIMER =
   "A quiet report means: no issues found by these checks. That is not a statement that the app is secure.";
@@ -32,6 +32,9 @@ export function renderFixPrompt(report: ScanReport, only?: Finding[]): string {
   const suppressed = report.suppressed ?? [];
   if (suppressed.length) {
     lines.push(`${suppressed.length} suppressed finding(s) listed below with reasons.`);
+  }
+  for (const n of truncatedNotes(report)) {
+    lines.push(n);
   }
   lines.push("");
 
