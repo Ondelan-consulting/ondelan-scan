@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { redactSecret } from "../../redact.js";
+import { matchSecrets } from "../../secrets.js";
 import { evidence } from "../../walk.js";
 import { finding, type Check, type Finding } from "../types.js";
 
@@ -9,8 +10,6 @@ function isMcpConfig(rel: string): boolean {
   const n = rel.replace(/\\/g, "/").toLowerCase();
   return n.endsWith("mcp.json") || n.endsWith("claude_desktop_config.json") || n.endsWith(".mcp.json");
 }
-
-const KEY = /\b(sk_(?:live|test)_[A-Za-z0-9]+|sk-ant-[A-Za-z0-9\-_]+|sk-proj-[A-Za-z0-9\-_]+|gsk_[A-Za-z0-9]+|whsec_[A-Za-z0-9]+)\b/g;
 
 const check: Check = {
   meta: {
@@ -32,14 +31,13 @@ const check: Check = {
     for (const file of ctx.files) {
       if (!isMcpConfig(file.relPath) && !/mcpServers/i.test(file.content)) continue;
       if (file.kind === "bundle") continue;
-      const re = new RegExp(KEY.source, "g");
-      let m: RegExpExecArray | null;
-      while ((m = re.exec(file.content)) !== null) {
+      for (const hit of matchSecrets(file.content)) {
         findings.push(
           finding(check.meta, {
+            ruleId: hit.id,
             title: "API key hardcoded in MCP config",
-            evidence: evidence(file, m.index),
-            message: `MCP config ${file.relPath} contains ${redactSecret(m[0])} inline. Treat MCP configs like .env files: they leak in git and in agent logs.`,
+            evidence: evidence(file, hit.index),
+            message: `MCP config ${file.relPath} contains ${redactSecret(hit.value)} inline. Treat MCP configs like .env files: they leak in git and in agent logs.`,
             fix: "Replace the value with an env var reference and keep the real key out of the repo. Rotate the leaked key.",
           }),
         );

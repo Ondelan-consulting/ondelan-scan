@@ -26,6 +26,10 @@ CRITICAL
     evidence: supabase/migrations/001.sql:3
     Policy "open_read" on public.profiles (roles: anon) uses USING (true).
     RLS is enabled but too broad: the anon key can still read every row.
+  [supabase-policy-too-broad] Policy open_write on public.profiles is always true
+    evidence: supabase/migrations/001.sql:6
+    Policy "open_write" on public.profiles (roles: public) uses WITH CHECK (true).
+    RLS is enabled but too broad: the anon key can still read or write every row.
 
 Not checked / available in the paid review:
   - Two-account cross-user / IDOR verification

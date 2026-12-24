@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { evidence } from "../../walk.js";
-import { AUTH_CHECK, LLM_CALL, LLM_IMPORT, STRIPE_SIGNATURE, has } from "../_shared/text.js";
+import { AUTH_CHECK, GET_SESSION_ONLY, LLM_CALL, LLM_IMPORT, STRIPE_SIGNATURE, has } from "../_shared/text.js";
 import { finding, type Check, type Finding } from "../types.js";
 
 const BILLING =
@@ -34,6 +34,21 @@ const check: Check = {
       if (has(file.content, STRIPE_SIGNATURE) && !llmish) continue;
       if (has(file.content, AUTH_CHECK)) continue;
       const idx = file.content.search(stripeish ? BILLING : LLM_CALL);
+      if (has(file.content, GET_SESSION_ONLY)) {
+        findings.push(
+          finding(check.meta, {
+            ruleId: "get-session",
+            severity: "high",
+            title: stripeish
+              ? "Stripe billing endpoint uses getSession() instead of getUser()"
+              : "LLM endpoint uses getSession() instead of getUser()",
+            evidence: evidence(file, idx >= 0 ? idx : file.content.search(GET_SESSION_ONLY)),
+            message: `${file.relPath} calls getSession() for authorization. Use getUser() or getClaims(); getSession() reads unverified cookies. createServerClient() is not an auth check.`,
+            fix: "Call auth.getUser() (or getClaims()) and return 401 before billing or LLM spend.",
+          }),
+        );
+        continue;
+      }
       findings.push(
         finding(check.meta, {
           title: stripeish
@@ -41,8 +56,8 @@ const check: Check = {
             : "LLM endpoint has no authenticated user",
           evidence: evidence(file, idx >= 0 ? idx : 0),
           message: stripeish
-            ? `${file.relPath} creates Stripe checkout/billing state without getUser/getSession. Anyone can open a session or attach a customer.`
-            : `${file.relPath} calls an LLM provider without getUser/getSession. Anyone can spend your quota.`,
+            ? `${file.relPath} creates Stripe checkout/billing state without getUser/getServerSession. Anyone can open a session or attach a customer. createServerClient() is not auth.`
+            : `${file.relPath} calls an LLM provider without getUser/getServerSession. Anyone can spend your quota.`,
           fix: "Require an authenticated user first, then map Stripe customers / LLM spend to that user id on the server.",
         }),
       );

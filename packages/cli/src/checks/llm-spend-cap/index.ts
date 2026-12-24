@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { evidence } from "../../walk.js";
-import { LLM_CALL, LLM_IMPORT, SPEND_CAP, has } from "../_shared/text.js";
+import { CODE_FILE, LLM_CALL, LLM_IMPORT, SPEND_CAP, has } from "../_shared/text.js";
 import { finding, type Check, type Finding } from "../types.js";
 import { llmBudgetFix } from "../../fix/templates.js";
 
@@ -22,7 +22,7 @@ const check: Check = {
     ],
   },
   async detect(ctx) {
-    const projectCapped = ctx.files.some((f) => has(f.content, SPEND_CAP));
+    const projectCapped = ctx.files.some((f) => CODE_FILE.test(f.relPath) && has(f.content, SPEND_CAP));
     const findings: Finding[] = [];
     for (const file of ctx.files) {
       if (file.kind === "bundle" || file.kind === "migration") continue;

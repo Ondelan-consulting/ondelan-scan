@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { rlsHardeningFix } from "../../fix/templates.js";
-import { isAlwaysTrue, parsePolicies } from "../_shared/sql.js";
+import { parsePolicies } from "../_shared/sql.js";
 import { finding, type Check, type Finding } from "../types.js";
 
 const check: Check = {
@@ -30,13 +30,11 @@ const check: Check = {
     const findings: Finding[] = [];
     for (const p of parsePolicies(ctx.files)) {
       const roles = p.roles.toLowerCase();
-      const openUsing = p.using && isAlwaysTrue(p.using);
-      const openCheck = p.withCheck && isAlwaysTrue(p.withCheck);
-      const anonOrPublic = /\banon\b|\bpublic\b/.test(roles);
-      const authNoUid =
-        /\bauthenticated\b/.test(roles) &&
-        !/auth\.uid\s*\(/.test(`${p.using} ${p.withCheck}`);
-      if (!openUsing && !openCheck && !anonOrPublic && !authNoUid) continue;
+      const openUsing = p.usingTrue || (!!p.using && /^\s*\(?\s*true\s*\)?\s*$/i.test(p.using));
+      const openCheck = p.checkTrue || (!!p.withCheck && /^\s*\(?\s*true\s*\)?\s*$/i.test(p.withCheck));
+      const anonOrPublic = p.roleList.some((r) => r === "anon" || r === "public") || /\banon\b|\bpublic\b/.test(roles);
+      const authenticated = p.roleList.some((r) => r === "authenticated") || /\bauthenticated\b/.test(roles);
+      const authNoUid = authenticated && !p.hasAuthUid && !/auth\.uid\s*\(/.test(`${p.using} ${p.withCheck}`);
 
       if (openUsing || openCheck) {
         findings.push(
@@ -48,7 +46,10 @@ const check: Check = {
             fix: "Replace true with a predicate tied to (SELECT auth.uid()) or a tenant membership helper (SECURITY DEFINER SET search_path = public, pg_temp).",
           }),
         );
-      } else if (authNoUid) {
+        continue;
+      }
+
+      if (authNoUid) {
         findings.push(
           finding(check.meta, {
             ruleId: "authenticated-no-uid",
@@ -59,7 +60,10 @@ const check: Check = {
             fix: "Add USING (user_id = (SELECT auth.uid())). Suggested, unreviewed.",
           }),
         );
-      } else if (anonOrPublic) {
+        continue;
+      }
+
+      if (anonOrPublic && !p.hasAuthUid) {
         findings.push(
           finding(check.meta, {
             ruleId: "anon-grant",

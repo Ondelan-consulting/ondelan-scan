@@ -3,11 +3,9 @@
 
 import { spawnSync } from "node:child_process";
 import { redactText } from "../../redact.js";
+import { gitHistoryPattern } from "../../secrets.js";
 import { isGitRepo } from "../../fix.js";
 import { finding, type Check, type Finding } from "../types.js";
-
-const PATTERN =
-  "sk_live_|sk_test_|rk_live_|rk_test_|whsec_|sk-ant-|sk-proj-|sb_secret_|gsk_|SERVICE_ROLE|eyJ[A-Za-z0-9_-]+\\.eyJ";
 
 const check: Check = {
   meta: {
@@ -16,7 +14,8 @@ const check: Check = {
     title: "Secrets in git history",
     severity: "critical",
     category: "exposed-keys",
-    description: "Searches recent git history for Stripe/Supabase/LLM secrets even if they were later deleted from HEAD.",
+    description:
+      "Searches recent git history for actual key material (JWT shape, sb_secret_, sk_, AIza, postgres://user:pass@, …). Env names such as SERVICE_ROLE are not secrets.",
     modes: ["static"],
     references: [
       {
@@ -34,7 +33,7 @@ const check: Check = {
     if (list.status !== 0) return [];
     const commits = list.stdout.split("\n").map((s) => s.trim()).filter(Boolean);
     if (!commits.length) return [];
-    const gre = spawnSync("git", ["grep", "-I", "-n", "-E", PATTERN, ...commits], {
+    const gre = spawnSync("git", ["grep", "-I", "-n", "-E", gitHistoryPattern(), ...commits], {
       cwd: ctx.root,
       encoding: "utf8",
       maxBuffer: 8_000_000,

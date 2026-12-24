@@ -1,8 +1,10 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
-const SECRETISH =
-  /\b(?:sk_(?:live|test)_[A-Za-z0-9]+|rk_(?:live|test)_[A-Za-z0-9]+|whsec_[A-Za-z0-9]+|sk-ant-[A-Za-z0-9_-]+|sk-proj-[A-Za-z0-9_-]+|gsk_[A-Za-z0-9]+|AIza[A-Za-z0-9_-]{8,}|sb_secret_[A-Za-z0-9_-]+|sbp_[A-Za-z0-9]+|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|AKIA[0-9A-Z]{16}|xox[bpas]-[A-Za-z0-9-]+|Bearer [A-Za-z0-9._\-=]+|postgres(?:ql)?:\/\/[^\s"'`]+|mysql:\/\/[^\s"'`]+|mongodb(?:\+srv)?:\/\/[^\s"'`]+|redis:\/\/[^\s"'`]+|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/g;
+import { SECRETISH } from "./secrets.js";
+
+const EXTRA =
+  /\b(?:Bearer [A-Za-z0-9._\-=]+|redis:\/\/[^\s"'`]+)/g;
 
 const KNOWN_PREFIXES = [
   "sk_live_",
@@ -61,12 +63,13 @@ export function redactConnectionString(value: string): string {
 }
 
 export function redactText(text: string): string {
-  return text.replace(SECRETISH, (m) => redactSecret(m));
+  return text.replace(SECRETISH, (m) => redactSecret(m)).replace(EXTRA, (m) => redactSecret(m));
 }
 
 export function looksLikeSecret(value: string): boolean {
   SECRETISH.lastIndex = 0;
-  return SECRETISH.test(value);
+  EXTRA.lastIndex = 0;
+  return SECRETISH.test(value) || EXTRA.test(value);
 }
 
 /** Recursively redact secret-shaped strings in JSON-able values (reports, errors). */

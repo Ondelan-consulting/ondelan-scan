@@ -1,0 +1,4 @@
+.env
+.env.*
+.cursor/*.local.*
+node_modules/

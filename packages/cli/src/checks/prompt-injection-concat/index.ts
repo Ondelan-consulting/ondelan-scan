@@ -6,7 +6,7 @@ import { LLM_CALL, LLM_IMPORT, has } from "../_shared/text.js";
 import { finding, type Check, type Finding } from "../types.js";
 
 const USER_INPUT =
-  /req\.body|request\.json|searchParams|userInput|user_message|userMessage|promptFromUser|req\.query|formData/i;
+  /\b(?:req|request)\.(?:json|text|body|query)|searchParams|userInput|user_message|userMessage|promptFromUser|formData/i;
 
 const SYSTEM_CONCAT =
   /(?:system(?:Prompt)?|developer(?:Prompt)?|instructions)\s*[:=].*[`+][\s\S]{0,200}(?:userInput|user_message|userMessage|req\.body|prompt)|role:\s*['"]system['"][\s\S]{0,400}\$\{/;

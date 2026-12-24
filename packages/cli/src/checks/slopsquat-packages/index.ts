@@ -58,7 +58,43 @@ export const POPULAR = [
   "@ai-sdk/openai",
   "@ai-sdk/anthropic",
   "groq-sdk",
+  "@nestjs/core",
+  "@nestjs/common",
+  "@types/node",
 ];
+
+const TRUSTED_SCOPES = new Set([
+  "@types",
+  "@eslint",
+  "@babel",
+  "@nestjs",
+  "@supabase",
+  "@ai-sdk",
+  "@anthropic-ai",
+  "@google",
+  "@mistralai",
+  "@vitejs",
+]);
+
+function tooClose(dep: string, popular: string): boolean {
+  const a = dep.toLowerCase();
+  const b = popular.toLowerCase();
+  if (a === b) return false;
+  const aScoped = a.startsWith("@");
+  const bScoped = b.startsWith("@");
+  if (aScoped !== bScoped) return false;
+  const aScope = aScoped ? a.split("/")[0] : "";
+  const bScope = bScoped ? b.split("/")[0] : "";
+  if (aScoped && aScope && TRUSTED_SCOPES.has(aScope) && aScope === bScope) {
+    /* still compare full names so @nsetjs/core vs @nestjs/core can hit if we add a misspelling of a trusted scope */
+  }
+  if (aScoped && aScope && TRUSTED_SCOPES.has(aScope) && aScope !== bScope) return false;
+  const d = levenshtein(a, b);
+  const min = Math.min(a.length, b.length);
+  if (min < 4 || d <= 0) return false;
+  const maxD = min < 8 ? 1 : 2;
+  return d <= maxD;
+}
 
 /** Damerau–Levenshtein (insert, delete, substitute, adjacent transpose). */
 export function levenshtein(a: string, b: string): number {
@@ -122,12 +158,10 @@ const check: Check = {
       for (const name of depsOf(json)) {
         const lower = name.toLowerCase();
         if (popularSet.has(lower)) continue;
-        const base = lower.split("/").pop() ?? lower;
         for (const p of popular) {
-          const pBase = p.split("/").pop() ?? p;
-          if (base === pBase) continue;
-          const d = levenshtein(base, pBase);
-          if (d > 0 && d <= 2 && Math.min(base.length, pBase.length) >= 4) {
+          if (!tooClose(lower, p)) continue;
+          const d = levenshtein(lower, p.toLowerCase());
+          if (d > 0) {
             findings.push(
               finding(check.meta, {
                 ruleId: "edit-distance",
