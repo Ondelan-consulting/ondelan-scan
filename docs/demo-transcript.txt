@@ -1,0 +1,55 @@
+# Asciinema-style transcript (regenerate with scripts/record-demo.sh)
+
+$ npx ondelan-scan --path ./packages/cli/tests/fixtures/supabase-policy-too-broad/vulnerable
+Ondelan Scan v0.1.0  ·  ondelan.com
+Free local scanner for vibe-coded apps (Supabase, Stripe, LLM APIs).
+
+ONLY SCAN PROJECTS YOU OWN.
+This tool does not upload your code. There is no telemetry.
+A clean report means: no issues found by these checks.
+It does not mean the app is secure.
+
+Findings: 2  (critical 2, high 0, medium 0, low 0)
+Checked: 28  Not checked: 5
+
+CRITICAL
+  [supabase-policy-too-broad] Policy open_read on public.profiles is always true
+    evidence: supabase/migrations/001.sql:3
+    Policy "open_read" on public.profiles (roles: anon) uses USING (true). RLS is enabled but too broad: the anon key can still read or write every row.
+    fix: Replace true with a predicate tied to (SELECT auth.uid()) or a tenant membership helper (SECURITY DEFINER SET search_path = public, pg_temp). (suggested, unreviewed)
+
+  [supabase-policy-too-broad] Policy open_write on public.profiles is always true
+    evidence: supabase/migrations/001.sql:6
+    Policy "open_write" on public.profiles (roles: public) uses WITH CHECK (true). RLS is enabled but too broad: the anon key can still read or write every row.
+    fix: Replace true with a predicate tied to (SELECT auth.uid()) or a tenant membership helper (SECURITY DEFINER SET search_path = public, pg_temp). (suggested, unreviewed)
+
+Not checked:
+  - slopsquat-packages:registry: Pass --online to query the npm registry for names that do not exist. Offline typosquat (edit distance) still ran.
+  - slopsquat-packages:recency: Does not flag packages only because they were published recently. That needs registry metadata (paid feed / review).
+  - s2-inverted-auth-rpc: Static S2 flags authenticated policies with no auth.uid(). Negated/inverted RPC guards and two-account tests are a paid review.
+  - active-anon-read: Pass --active --url <origin> --i-own-this plus ownership proof to run this check.
+  - live-db-rls: Pass --db <postgres-url> (read-only) or set DATABASE_URL to run this check.
+
+Not checked / available in the paid review:
+  - Two-account cross-user / IDOR verification (S2, S7)
+  - AI-written fixes reviewed by Jean
+  - Stripe logic review (S12 paid)
+  - LLM cost-abuse review (S13 paid)
+  - Prompt-injection test review (S14 paid)
+  - Hosted continuous scans + updated attack-pattern feed (S17 watchlist)
+  - Human-signed report
+
+## Next step
+
+**Get a human-signed AI Security Review in 48h, with fixes, $149 USD**
+
+https://buy.stripe.com/9B614m3410SL8SB1xwfw405
+
+Also available:
+
+- $29 Supabase/Stripe/LLM Security Kit: https://buy.stripe.com/fZu00ifQN6d5c4Ngsqfw403
+- $499 48-hour audit: https://buy.stripe.com/7sY28q8olcBtgl3gsqfw401
+
+Ondelan Conseil (Quebec). These checks are not a guarantee of security.
+
+Wrote ondelan-scan-report.md, ondelan-scan-report.html

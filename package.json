@@ -1,0 +1,30 @@
+{
+  "name": "ondelan-scan-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Ondelan Scan: free local security scanner for vibe-coded apps (Supabase, Stripe, LLM APIs).",
+  "license": "Apache-2.0",
+  "workspaces": [
+    "packages/cli",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "lint": "npm run lint -w ondelan-scan && npm run lint -w @ondelan/scan-web",
+    "typecheck": "npm run typecheck -w ondelan-scan && npm run typecheck -w @ondelan/scan-web",
+    "test": "npm test -w ondelan-scan",
+    "build": "npm run build -w ondelan-scan && npm run build -w @ondelan/scan-web",
+    "pack:cli": "npm run build -w ondelan-scan && npm pack -w ondelan-scan"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jrking365/ondelan-scan.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jrking365/ondelan-scan/issues"
+  },
+  "homepage": "https://scan.ondelan.com",
+  "author": "Ondelan Conseil <hello@ondelan.com> (https://ondelan.com)"
+}

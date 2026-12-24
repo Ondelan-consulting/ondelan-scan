@@ -1,0 +1,18 @@
+title = "ondelan-scan"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Fixture keys are obviously fake (contain FAKE) and live only under tests/fixtures"
+regexes = [
+  '''FAKE''',
+  '''FAKESIGNATURE''',
+  '''sk_test_FAKE''',
+  '''sk-proj-FAKE''',
+  '''sk-ant-api03-FAKE''',
+  '''FAKEHISTORY''',
+]
+paths = [
+  '''packages/cli/tests/fixtures/''',
+]

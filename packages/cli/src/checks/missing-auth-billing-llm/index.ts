@@ -1,0 +1,51 @@
+import { evidence } from "../../walk.js";
+import { AUTH_CHECK, LLM_CALL, LLM_IMPORT, STRIPE_SIGNATURE, has } from "../_shared/text.js";
+import { finding, type Check, type Finding } from "../types.js";
+
+const BILLING =
+  /checkout\.sessions\.create|billingPortal|stripe\.customers|createCheckoutSession/i;
+
+const check: Check = {
+  meta: {
+    id: "missing-auth-billing-llm",
+    title: "Stripe billing or LLM endpoint without auth",
+    severity: "critical",
+    category: "unauthenticated-routes",
+    description:
+      "Checkout session creators and LLM proxies that skip authentication become free payment or spend oracles.",
+    modes: ["static"],
+    references: [
+      {
+        title: "CWE-306: Missing Authentication for Critical Function",
+        url: "https://cwe.mitre.org/data/definitions/306.html",
+      },
+    ],
+  },
+  async detect(ctx) {
+    const findings: Finding[] = [];
+    for (const file of ctx.files) {
+      if (file.kind === "bundle" || file.kind === "migration" || file.kind === "client") continue;
+      const stripeish = has(file.content, BILLING);
+      const llmish = has(file.content, LLM_CALL) || has(file.content, LLM_IMPORT);
+      if (!stripeish && !llmish) continue;
+      if (has(file.content, STRIPE_SIGNATURE) && !llmish) continue;
+      if (has(file.content, AUTH_CHECK)) continue;
+      const idx = file.content.search(stripeish ? BILLING : LLM_CALL);
+      findings.push(
+        finding(check.meta, {
+          title: stripeish
+            ? "Stripe billing endpoint has no authenticated user"
+            : "LLM endpoint has no authenticated user",
+          evidence: evidence(file, idx >= 0 ? idx : 0),
+          message: stripeish
+            ? `${file.relPath} creates Stripe checkout/billing state without getUser/getSession. Anyone can open a session or attach a customer.`
+            : `${file.relPath} calls an LLM provider without getUser/getSession. Anyone can spend your quota.`,
+          fix: "Require an authenticated user first, then map Stripe customers / LLM spend to that user id on the server.",
+        }),
+      );
+    }
+    return findings;
+  },
+};
+
+export default check;

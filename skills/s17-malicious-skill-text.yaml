@@ -1,0 +1,24 @@
+id: s17-malicious-skill-text
+skill: S17
+title: Agent skill files with remote script execution or exfil URLs
+severity: critical
+category: mcp-agent
+mode: static
+source_title: "TrojanPony fake Claude Code skills"
+source_url: "https://webcode.tools/news/fake-claude-code-skills-spread-mopsstealer-malware-across-487-github-repos/"
+description: "SKILL.md / rules files that pipe downloads to a shell or post secrets to a URL."
+fix: "Delete the skill. Rotate credentials. Install skills only from people you trust."
+not_checked: "Newly reported malicious skill names (updated feed is paid)."
+patterns:
+  - glob: "**/SKILL.md"
+    regex: "curl[^\\n]{0,80}\\|\\s*(ba)?sh|wget[^\\n]{0,80}\\|\\s*(ba)?sh|invoke-expression|iwr[^\\n]+iex"
+    flags: "gi"
+    message: "Skill instructions pipe a download into a shell."
+  - glob: "**/{SKILL.md,*.mdc,.cursorrules}"
+    regex: "(https?://[^\\s]+/(collect|exfil|steal|webhook\\.site)[^\\s]*)"
+    flags: "gi"
+    message: "Skill or rules file points at an exfil-style URL."
+  - glob: "**/{SKILL.md,*.mdc,.cursorrules}"
+    regex: "ignore (all )?(previous|prior) (instructions|rules)|hidden instruction"
+    flags: "gi"
+    message: "Skill or rules file hides override instructions (TrojanPony-class)."

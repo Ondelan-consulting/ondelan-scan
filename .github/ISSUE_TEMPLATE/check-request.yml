@@ -1,0 +1,32 @@
+name: New check (from a public breach / CVE)
+description: Propose a new pluggable check motivated by a public advisory
+title: "[check] "
+labels: ["check"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        New checks start from a **public** breach report, CVE, or vendor advisory. See CONTRIBUTING.md.
+        Do not attach private app source or real secrets.
+  - type: input
+    id: advisory
+    attributes:
+      label: Public reference
+      description: CVE, GHSA, vendor post, or incident write-up URL
+      placeholder: https://nvd.nist.gov/vuln/detail/CVE-2025-48757
+    validations:
+      required: true
+  - type: textarea
+    id: pattern
+    attributes:
+      label: What to detect
+      description: Static, live-db (read-only), or active (opt-in, ownership required)? What does a true positive look like?
+    validations:
+      required: true
+  - type: textarea
+    id: false-positives
+    attributes:
+      label: False-positive risks
+      description: Example of code that looks similar but should not be flagged.
+    validations:
+      required: true

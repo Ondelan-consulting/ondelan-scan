@@ -1,0 +1,16 @@
+id: s16-agent-autorun
+skill: S16
+title: Agent/IDE config that auto-runs commands or auto-approves MCP
+severity: high
+category: mcp-agent
+mode: static
+source_title: "IDEsaster / CurXecute CVE-2025-54135"
+source_url: "https://www.tenable.com/cve/CVE-2025-54135"
+description: "Committed Cursor/Claude/VS Code agent settings that auto-run shell or auto-approve MCP."
+fix: "Commit a deny-by-default settings file. Keep auto-run and YOLO flags out of git."
+not_checked: "Local-only settings that were never committed."
+patterns:
+  - glob: "**/{settings.json,settings.local.json,.cursor.json}"
+    regex: "\"(autoRun|autoApprove|yoloMode|allowAllCommands|yolo)\"\\s*:\\s*true"
+    flags: "gi"
+    message: "Agent settings enable auto-run or auto-approve, which injected text can abuse."

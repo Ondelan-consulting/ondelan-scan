@@ -1,0 +1,79 @@
+import { rlsHardeningFix } from "../../fix/templates.js";
+import { isAlwaysTrue, parsePolicies } from "../_shared/sql.js";
+import { finding, type Check, type Finding } from "../types.js";
+
+const check: Check = {
+  meta: {
+    id: "supabase-policy-too-broad",
+    skill: "S2",
+    title: "RLS policy USING (true) / WITH CHECK (true) or granted to anon too broadly",
+    severity: "critical",
+    category: "rls-leaks",
+    description:
+      "Differentiator vs Supabase Security Advisor: RLS can be ON and still wide open. Policies that always pass, or that grant write to anon/public, leak data.",
+    modes: ["static"],
+    references: [
+      {
+        title: "CVE-2025-48757 (Lovable RLS exposure)",
+        url: "https://nvd.nist.gov/vuln/detail/CVE-2025-48757",
+      },
+      {
+        title: "Matt Palmer statement on CVE-2025-48757",
+        url: "https://mattpalmer.io/posts/2025/05/statement-on-CVE-2025-48757/",
+      },
+    ],
+  },
+  async detect(ctx) {
+    const findings: Finding[] = [];
+    for (const p of parsePolicies(ctx.files)) {
+      const roles = p.roles.toLowerCase();
+      const openUsing = p.using && isAlwaysTrue(p.using);
+      const openCheck = p.withCheck && isAlwaysTrue(p.withCheck);
+      const anonOrPublic = /\banon\b|\bpublic\b/.test(roles);
+      const authNoUid =
+        /\bauthenticated\b/.test(roles) &&
+        !/auth\.uid\s*\(/.test(`${p.using} ${p.withCheck}`);
+      if (!openUsing && !openCheck && !anonOrPublic && !authNoUid) continue;
+
+      if (openUsing || openCheck) {
+        findings.push(
+          finding(check.meta, {
+            ruleId: "using-true",
+            title: `Policy ${p.name} on ${p.schema}.${p.table} is always true`,
+            evidence: p.evidence,
+            message: `Policy "${p.name}" on ${p.schema}.${p.table} (roles: ${p.roles}) uses ${openUsing ? "USING (true)" : ""}${openUsing && openCheck ? " and " : ""}${openCheck ? "WITH CHECK (true)" : ""}. RLS is enabled but too broad: the anon key can still read or write every row.`,
+            fix: "Replace true with a predicate tied to (SELECT auth.uid()) or a tenant membership helper (SECURITY DEFINER SET search_path = public, pg_temp).",
+          }),
+        );
+      } else if (authNoUid) {
+        findings.push(
+          finding(check.meta, {
+            ruleId: "authenticated-no-uid",
+            severity: "high",
+            title: `Policy ${p.name} on ${p.schema}.${p.table} is for authenticated but has no auth.uid() predicate`,
+            evidence: p.evidence,
+            message: `S2: policy "${p.name}" applies to authenticated without an ownership check. That is the inverted/too-broad guard class (The Register, Feb 2026). Cross-user tests are a paid review.`,
+            fix: "Add USING (user_id = (SELECT auth.uid())). Suggested, unreviewed.",
+          }),
+        );
+      } else if (anonOrPublic) {
+        findings.push(
+          finding(check.meta, {
+            ruleId: "anon-grant",
+            title: `Policy ${p.name} on ${p.schema}.${p.table} is granted to anon/public`,
+            severity: "high",
+            evidence: p.evidence,
+            message: `Policy "${p.name}" on ${p.schema}.${p.table} applies to ${p.roles}. Anon/public policies must be the exception (truly public catalogs), never owner data.`,
+            fix: "Scope the policy TO authenticated and constrain it with auth.uid(). If the table is a public catalog, document why and still avoid WITH CHECK (true) for writes.",
+          }),
+        );
+      }
+    }
+    return findings;
+  },
+  suggestFix() {
+    return rlsHardeningFix();
+  },
+};
+
+export default check;

@@ -1,0 +1,31 @@
+name: Bug report
+description: Something in Ondelan Scan is wrong or incomplete
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Scan only projects you own. Do not paste real secrets, connection strings, or customer data.
+        Security vulnerabilities in Ondelan Scan itself belong in email to security@ondelan.com, not in a public issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Expected vs actual. Paste a redacted report excerpt if useful.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ondelan-scan version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction
+      description: Commands and a minimal fixture (fake keys only, e.g. sk_test_FAKE...).
+    validations:
+      required: true

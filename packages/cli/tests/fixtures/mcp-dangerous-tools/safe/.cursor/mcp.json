@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "fs": {
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "./project"],
+      "allowedTools": ["read_file"],
+      "requireConfirmation": true,
+      "allowedPaths": ["./project"]
+    }
+  }
+}

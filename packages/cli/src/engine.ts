@@ -1,0 +1,187 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import type { ActiveTarget, Check, DbQuery, Finding, PatchFile } from "./checks/types.js";
+import { loadChecks } from "./checks/loader.js";
+import { withReadOnlyDb } from "./db.js";
+import { applyFixesLocalBranch } from "./fix.js";
+import { net } from "./net.js";
+import { activeConsentBanner, proveOwnership } from "./ownership.js";
+import { loadReporters } from "./reporters/load.js";
+import type { NotChecked, ScanReport } from "./reporters/types.js";
+import { summarize } from "./reporters/types.js";
+import { indexProject } from "./walk.js";
+import { getVersion } from "./version.js";
+import type { CliOptions } from "./parse-args.js";
+import { redactText } from "./redact.js";
+import { PAID_REVIEW_ITEMS } from "./paid.js";
+
+function labelUnreviewed(fix: string): string {
+  if (/suggested,\s*unreviewed/i.test(fix)) return fix;
+  return `${fix} (suggested, unreviewed)`;
+}
+
+export interface RunResult {
+  report: ScanReport;
+  filesWritten: string[];
+  fixBranch?: string;
+  terminal: string;
+}
+
+function reasonForSkip(check: Check, opts: { db: boolean; active: boolean }): string | undefined {
+  const modes = check.meta.modes;
+  if (modes.includes("static")) return undefined;
+  if (modes.includes("live-db") && !opts.db) {
+    return "Pass --db <postgres-url> (read-only) or set DATABASE_URL to run this check.";
+  }
+  if (modes.includes("active") && !opts.active) {
+    return "Pass --active --url <origin> --i-own-this plus ownership proof to run this check.";
+  }
+  return undefined;
+}
+
+export async function runScan(opts: CliOptions): Promise<RunResult> {
+  const root = resolve(opts.path);
+  const outDir = resolve(opts.out);
+  const checks = await loadChecks();
+  const files = await indexProject(root);
+
+  const notChecked: NotChecked[] = [];
+  const checked: string[] = [];
+  const findings: Finding[] = [];
+  const patches: PatchFile[] = [];
+  const notes: string[] = [
+    "Only scan projects you own.",
+    "Secrets and connection strings are redacted to the first 6 characters.",
+    "A quiet report means: no issues found by these checks.",
+  ];
+
+  let db: DbQuery | undefined;
+  let active: ActiveTarget | undefined;
+
+  if (opts.db) {
+    notes.push("Live DB session used SET default_transaction_read_only = on and rolled back.");
+  }
+
+  if (opts.active) {
+    if (!opts.url) {
+      throw new Error("--active requires --url <origin>");
+    }
+    const proof = await proveOwnership({
+      url: opts.url,
+      iOwnThis: opts.iOwnThis,
+      db: opts.db,
+      root,
+    });
+    if (!proof.ok) {
+      throw new Error(proof.reason);
+    }
+    notes.push(activeConsentBanner(proof.target.origin));
+    active = {
+      origin: proof.target.origin,
+      url: proof.target,
+      anonKey: opts.anonKey,
+      fetch: net.fetch,
+    };
+  }
+
+  const runOne = async (check: Check) => {
+    const skip = reasonForSkip(check, { db: Boolean(opts.db), active: Boolean(active) });
+    if (skip) {
+      notChecked.push({ checkId: check.meta.id, reason: skip });
+      return;
+    }
+    const found = await check.detect({ root, files, db, active, online: opts.online });
+    findings.push(...found);
+    checked.push(check.meta.id);
+    if (found.length && check.suggestFix) {
+      patches.push(...check.suggestFix(found, { root, files, db, active, online: opts.online }));
+    }
+  };
+
+  const execute = async () => {
+    for (const check of checks) {
+      await runOne(check);
+    }
+  };
+
+  if (!opts.online) {
+    notChecked.push({
+      checkId: "slopsquat-packages:registry",
+      reason: "Pass --online to query the npm registry for names that do not exist. Offline typosquat (edit distance) still ran.",
+    });
+  }
+  notChecked.push({
+    checkId: "slopsquat-packages:recency",
+    reason: "Does not flag packages only because they were published recently. That needs registry metadata (paid feed / review).",
+  });
+  notChecked.push({
+    checkId: "s2-inverted-auth-rpc",
+    reason: "Static S2 flags authenticated policies with no auth.uid(). Negated/inverted RPC guards and two-account tests are a paid review.",
+  });
+
+  if (opts.db) {
+    await withReadOnlyDb(opts.db, async (query) => {
+      db = query;
+      await execute();
+    });
+  } else {
+    await execute();
+  }
+
+  const report: ScanReport = {
+    generatedAt: new Date().toISOString(),
+    tool: { name: "ondelan-scan", version: getVersion() },
+    target: {
+      path: root,
+      db: Boolean(opts.db),
+      active: Boolean(active),
+      activeOrigin: active?.origin,
+    },
+    findings: findings.map((f) => ({
+      ...f,
+      evidence: redactText(f.evidence),
+      message: redactText(f.message),
+      fix: redactText(labelUnreviewed(f.fix)),
+    })),
+    checked,
+    notChecked,
+    paidReview: PAID_REVIEW_ITEMS,
+    summary: summarize(findings),
+    notes: findings.some((f) => f.category === "exposed-keys")
+      ? [
+          ...notes,
+          "S5: keys in this repo may also have been pasted into a builder chat. Rotate them. The scanner cannot inspect Lovable or Bolt chats.",
+        ]
+      : notes,
+  };
+
+  let fixBranch: string | undefined;
+  if (opts.fix) {
+    const result = applyFixesLocalBranch(root, patches);
+    fixBranch = result.branch;
+    report.notes.push(
+      `Suggested, unreviewed patches committed on local branch ${result.branch}. Not pushed. SQL not applied.`,
+    );
+  }
+
+  mkdirSync(outDir, { recursive: true });
+  const reporters = loadReporters();
+  const filesWritten: string[] = [];
+  let terminal = "";
+
+  for (const r of reporters) {
+    if (r.id === "json" && !opts.json) continue;
+    const body = r.render(report);
+    if (r.id === "terminal") {
+      terminal = body;
+      continue;
+    }
+    if (r.filename) {
+      const dest = join(outDir, r.filename);
+      writeFileSync(dest, body, "utf8");
+      filesWritten.push(dest);
+    }
+  }
+
+  return { report, filesWritten, fixBranch, terminal };
+}

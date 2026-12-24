@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "stripe": {
+      "command": "npx",
+      "env": { "STRIPE_SECRET_KEY": "sk_test_FAKE0000000000000000000000000000", "OPENAI_API_KEY": "sk-proj-FAKESECRET_k1l2m3n4o5p6q7r8s9t0" }
+    }
+  }
+}

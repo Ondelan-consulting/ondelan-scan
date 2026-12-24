@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#f6f5ef" />
+    <title>Ondelan Scan: free security scanner for vibe-coded apps</title>
+    <meta
+      name="description"
+      content="Free, local scanner for apps built with Lovable, Bolt, Cursor, or Replit on Supabase, Stripe, and an LLM API. Run npx ondelan-scan on a project you own. By Ondelan Conseil."
+    />
+    <link rel="canonical" href="https://scan.ondelan.com/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Source+Sans+3:wght@400;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <header class="site-header container">
+      <a class="wordmark" href="/">ondelan<span>.</span> scan</a>
+      <nav aria-label="Main">
+        <a href="#checks">What it checks</a>
+        <a href="#sample">Sample report</a>
+        <a href="#cta">Human review</a>
+        <a href="https://ondelan.com">Ondelan Conseil</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero container">
+        <div>
+          <p class="eyebrow"><span class="dot" aria-hidden="true"></span> Free local scanner · Ondelan Conseil, Quebec</p>
+          <h1>Find the holes vibe-coded apps usually ship with.</h1>
+          <p class="lede">
+            Ondelan Scan looks at a project you own for secret keys in the browser, Stripe webhooks that skip signatures,
+            LLM calls with no spend cap, and Supabase tables whose RLS is missing or too open. It runs on your machine.
+            Nothing is uploaded.
+          </p>
+          <div class="copy-box" style="margin-top: 1.5rem">
+            <code data-cmd>npx ondelan-scan</code>
+            <button type="button" data-copy>Copy</button>
+          </div>
+          <p class="muted" style="margin-top: 0.75rem">Node 20+. Scan only apps you own.</p>
+        </div>
+        <div class="hero-card" aria-hidden="true">
+          <svg viewBox="0 0 520 280" fill="none">
+            <circle cx="400" cy="70" r="48" fill="#d9b875" />
+            <g stroke="currentColor" stroke-width="1.2">
+              <path d="M-20 240C80 240 90 90 220 90S360 210 540 140" />
+              <path d="M-20 226C80 226 90 76 220 76S360 196 540 126" />
+              <path d="M-20 212C80 212 90 62 220 62S360 182 540 112" />
+            </g>
+            <text x="24" y="48" fill="#233e36" font-family="Georgia, serif" font-size="22">ondelan. scan</text>
+            <text x="24" y="250" fill="#58665e" font-size="12">no issues found by these checks ≠ secure</text>
+          </svg>
+        </div>
+      </section>
+
+      <section id="checks" class="container">
+        <p class="eyebrow">01</p>
+        <h2>What it checks</h2>
+        <p class="muted">Static scan of your repo. Optional read-only database. Optional active probes only against a target you prove you own.</p>
+        <div class="grid three" style="margin-top: 1.5rem">
+          <article class="card">
+            <p class="index">Exposed keys</p>
+            <h3>Secrets in the client</h3>
+            <p>Stripe <code>sk_</code> keys, Supabase <code>service_role</code> JWTs, OpenAI and Anthropic keys in client source, <code>dist/</code> / <code>.next/static</code> bundles, git history, and committed <code>.env</code> / <code>.claude/</code> / <code>.cursor/</code> files. Server-only files are not flagged as browser leaks.</p>
+          </article>
+          <article class="card">
+            <p class="index">Stripe</p>
+            <h3>Webhooks</h3>
+            <p>Handlers that skip <code>constructEvent</code> on the raw body, or that never dedupe <code>event.id</code>. Retries should not double-grant a plan.</p>
+          </article>
+          <article class="card">
+            <p class="index">LLM spend</p>
+            <h3>No cap, no throttle</h3>
+            <p>Provider calls without a per-user rate limit or daily token budget. A looped client can empty the account.</p>
+          </article>
+          <article class="card">
+            <p class="index">RLS leaks</p>
+            <h3>Missing or too broad</h3>
+            <p>Migrations that create tables without RLS. Policies with <code>USING (true)</code>. This is the class of bug in CVE-2025-48757, which Supabase Security Advisor often misses because RLS is "on".</p>
+          </article>
+          <article class="card">
+            <p class="index">Agents</p>
+            <h3>Prompt injection and MCP</h3>
+            <p>User text concatenated into system prompts. Model output sent to SQL, eval, or HTML. MCP configs with shell or <code>/</code> filesystem. SKILL.md files that pipe <code>curl</code> to a shell or hide override instructions.</p>
+          </article>
+          <article class="card">
+            <p class="index">Routes</p>
+            <h3>Auth and CORS</h3>
+            <p>Edge functions and API routes with no <code>getUser</code>. Checkout or chat endpoints anyone can hit. Wildcard CORS with credentials.</p>
+          </article>
+        </div>
+      </section>
+
+      <section class="container">
+        <p class="eyebrow">02</p>
+        <h2>Run it locally</h2>
+        <pre class="copy-box" style="white-space: pre-wrap; line-height: 1.45"><code>npx ondelan-scan
+npx ondelan-scan --path ./my-app
+npx ondelan-scan --db "$DATABASE_URL"   # read-only
+npx ondelan-scan --list-checks
+npx ondelan-scan --fix                  # local branch; suggested, unreviewed
+npx ondelan-scan --online               # optional npm registry lookups</code></pre>
+        <p class="muted">Reports: terminal, <code>ondelan-scan-report.md</code>, <code>.html</code>. Add <code>--json</code> if you want machine output. <code>--fix</code> never pushes and never applies SQL to a database. Patches are labelled suggested, unreviewed.</p>
+      </section>
+
+      <section id="sample" class="container">
+        <p class="eyebrow">03</p>
+        <h2>Sample report</h2>
+        <p class="muted">Excerpt from a fixture app (fake keys only). Evidence is a file:line or the exact table and policy.</p>
+        <div class="report" style="margin-top: 1.25rem">
+          <div class="report-bar"><strong>ONLY SCAN PROJECTS YOU OWN.</strong> Findings: 2 critical · path ./fixture</div>
+          <article class="finding">
+            <p class="sev">critical · rls-leaks · supabase-policy-too-broad</p>
+            <h3>Policy open_read on public.profiles is always true</h3>
+            <p>Evidence: <code>supabase/migrations/001.sql:4</code></p>
+            <p>Policy "open_read" on public.profiles (roles: anon) uses USING (true). RLS is enabled but too broad: the anon key can still read every row.</p>
+            <p><strong>Fix.</strong> Replace true with a predicate tied to (SELECT auth.uid()).</p>
+          </article>
+          <article class="finding high">
+            <p class="sev">critical · exposed-keys · secrets-client-exposure</p>
+            <h3>Stripe secret key exposed to the client</h3>
+            <p>Evidence: <code>src/App.tsx:2</code></p>
+            <p>Stripe secret key sk_t… appears in a client file. Anyone can extract it from the browser.</p>
+            <p><strong>Fix.</strong> Move the secret to a server-only env var, rotate the leaked key.</p>
+          </article>
+        </div>
+        <p class="muted" style="margin-top: 0.75rem">A quiet report means: no issues found by these checks. It does not mean the app is secure.</p>
+      </section>
+
+      <section class="container">
+        <p class="eyebrow">04</p>
+        <h2>What it does not check</h2>
+        <div class="grid two">
+          <article class="card">
+            <h3>Out of scope in v0.1 (paid review)</h3>
+            <ul>
+              <li>Two-account cross-user / IDOR verification</li>
+              <li>AI-written fixes reviewed by a person</li>
+              <li>Stripe logic, LLM cost-abuse, and prompt-injection test review</li>
+              <li>Hosted continuous scans and a signed report</li>
+              <li>Auth design, XSS, infra, a pentest</li>
+              <li>Apps you do not own (refused)</li>
+            </ul>
+          </article>
+          <article class="card">
+            <h3>Active mode is opt-in</h3>
+            <p>
+              <code>--active</code> sends read-only GET requests only to the origin you pass, after you prove ownership
+              with a matching <code>--db</code> or a token at <code>/.well-known/ondelan-scan.txt</code>, plus
+              <code>--i-own-this</code>. No writes. No brute force. Nothing aimed at third parties.
+            </p>
+          </article>
+        </div>
+        <p class="warn" style="margin-top: 1.25rem">
+          <strong>Only scan apps you own.</strong> The CLI banner, this site, and the Terms all say the same thing.
+          There is no telemetry. The scanner does not phone home.
+        </p>
+      </section>
+
+      <section id="cta" class="cta-band">
+        <div class="container">
+          <p class="eyebrow" style="color: var(--gold)">A person still has to sign it</p>
+          <h2>Get a human-signed AI Security Review in 48h, with fixes, $149 USD</h2>
+          <p class="muted">Ondelan Scan is free. It is a lead magnet for paid review, not a license key and not a paid tier inside the tool.</p>
+          <div class="actions">
+            <a class="button gold" href="https://buy.stripe.com/9B614m3410SL8SB1xwfw405">Start the $149 review</a>
+            <a class="quiet" href="https://buy.stripe.com/fZu00ifQN6d5c4Ngsqfw403">$29 Supabase/Stripe/LLM Security Kit</a>
+            <a class="quiet" href="https://buy.stripe.com/7sY28q8olcBtgl3gsqfw401">$499 48-hour audit</a>
+          </div>
+          <p class="muted" style="margin-top: 1.25rem">
+            Questions: <a class="quiet" href="mailto:hello@ondelan.com">hello@ondelan.com</a>
+            · <a class="quiet" href="https://ondelan.com">ondelan.com</a>
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer container">
+      <p>© 2026 Ondelan Conseil, Quebec</p>
+      <nav>
+        <a href="/terms">Terms</a>
+        <a href="/privacy">Privacy</a>
+        <a href="https://github.com/jrking365/ondelan-scan">GitHub</a>
+      </nav>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

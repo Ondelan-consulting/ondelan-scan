@@ -1,0 +1,35 @@
+node_modules/
+dist/
+coverage/
+.turbo/
+.cache/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+!packages/cli/tests/fixtures/**/.env
+!packages/cli/tests/fixtures/**/.env.*
+
+# Scanner output (never commit reports; they may quote paths)
+ondelan-scan-report.md
+ondelan-scan-report.html
+ondelan-scan-report.json
+ondelan-scan-patches/
+.ondelan-scan-ownership
+
+# Packed tarballs
+*.tgz
+
+# Generated copy of repo skills/ and license files for npm pack
+packages/cli/skills/
+packages/cli/LICENSE
+packages/cli/NOTICE
+
+# Firebase
+.firebase/
+.firebaserc
+
+# IDE
+.vscode/
+.idea/
