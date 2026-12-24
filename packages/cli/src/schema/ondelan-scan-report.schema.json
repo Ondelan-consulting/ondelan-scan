@@ -69,12 +69,13 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["checkId", "location", "evidence", "reason"],
+        "required": ["checkId", "location", "evidence", "reason", "source"],
         "properties": {
           "checkId": { "type": "string" },
           "location": { "type": "string" },
           "evidence": { "type": "string" },
-          "reason": { "type": "string" }
+          "reason": { "type": "string" },
+          "source": { "enum": ["inSource", "config"] }
         }
       }
     },

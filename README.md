@@ -21,20 +21,17 @@ npx ondelan-scan --path ./your-app --no-write
 
 That prints a terminal report and exits `1` if any **critical** or **high** finding exists (`--fail-on high` is the default). `--no-write` keeps the working tree clean.
 
-Until this package is on npm, run from source or via GitHub (the `npx ondelan-scan` name is the published CLI):
+Until this package is on npm, build from source (`npx ondelan-scan` is the published CLI name):
+
+## From source
 
 ```bash
 git clone https://github.com/Ondelan-consulting/ondelan-scan
 cd ondelan-scan
-npm install
-npx ondelan-scan --path ./your-app --no-write
+npm ci
+npm run build
+node packages/cli/dist/cli.js --path ./your-app --no-write
 ```
-
-```bash
-npx --yes github:Ondelan-consulting/ondelan-scan --path ./your-app --no-write
-```
-
-(`npx github:` installs this monorepo, runs `prepare` to build `packages/cli`, and uses the root `bin`.)
 
 ```bash
 npx ondelan-scan --path ./your-app                  # writes reports into ./your-app/.ondelan/

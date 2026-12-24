@@ -25,6 +25,9 @@ outputs:
   exit-code:
     description: Process exit code from ondelan-scan
     value: ${{ steps.scan.outputs.exit-code }}
+  sarif-file:
+    description: Path to the SARIF file when format is sarif
+    value: ${{ steps.scan.outputs.sarif-file }}
 runs:
   using: composite
   steps:
@@ -45,7 +48,7 @@ runs:
         set -euo pipefail
         ACTION_ROOT="$GITHUB_ACTION_PATH"
         cd "$ACTION_ROOT"
-        npm ci
+        npm ci --ignore-scripts
         npm run build -w ondelan-scan
         SCAN_PATH="$ONDELAN_PATH"
         if [[ "$SCAN_PATH" != /* ]]; then

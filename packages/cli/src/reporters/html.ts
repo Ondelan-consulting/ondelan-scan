@@ -34,6 +34,19 @@ export const htmlReporter: Reporter = {
       })
       .join("\n");
 
+    const suppressedList = (report.suppressed ?? [])
+      .map(
+        (s) => `<article class="finding">
+  <p class="meta"><code>${esc(s.checkId)}</code> · <code>${esc(s.source)}</code></p>
+  <p class="evidence">Evidence: <code>${esc(s.evidence)}</code></p>
+  <p><strong>Reason.</strong> ${esc(s.reason)}</p>
+</article>`,
+      )
+      .join("\n");
+    const suppressedSection = suppressedList
+      ? `<h2>Suppressed</h2>\n${suppressedList}`
+      : "";
+
     const notChecked = report.notChecked
       .map((n) => `<li><code>${esc(n.checkId)}</code>: ${esc(n.reason)}</li>`)
       .join("\n");
@@ -94,6 +107,7 @@ export const htmlReporter: Reporter = {
     </div>
     ${empty}
     ${findings}
+    ${suppressedSection}
     <h2>What was not checked</h2>
     ${
       notChecked

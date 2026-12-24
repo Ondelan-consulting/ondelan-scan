@@ -71,8 +71,9 @@ describe("Round 5 docs", () => {
     const action = readFileSync(join(repoRoot, "action.yml"), "utf8");
     expect(action).toContain("name: Ondelan Scan");
     expect(action).toContain("GITHUB_ACTION_PATH");
-    expect(action).toContain("npm ci");
+    expect(action).toContain("npm ci --ignore-scripts");
     expect(action).toContain("npm run build -w ondelan-scan");
+    expect(action).toMatch(/sarif-file:/);
     expect(action).toContain("packages/cli/dist/cli.js");
     expect(action).toContain("GITHUB_WORKSPACE");
     expect(action).not.toContain("npx --yes");
@@ -84,14 +85,28 @@ describe("Round 5 docs", () => {
     const readme = readFileSync(join(repoRoot, "README.md"), "utf8");
     expect(readme).toContain("uses: Ondelan-consulting/ondelan-scan@v0");
     expect(readme).not.toMatch(/ondelan-scan@main/);
+    expect(readme).toMatch(/## From source/);
+    expect(readme).toMatch(/node packages\/cli\/dist\/cli\.js/);
+    expect(readme).not.toMatch(/npx --yes github:/);
+    expect(readme).not.toMatch(/npx github:/);
 
     const landing = readFileSync(join(repoRoot, "apps/web/index.html"), "utf8");
     expect(landing).toContain("Ondelan-consulting/ondelan-scan@v0");
+    expect(landing).toContain("Before the npm release: build from source");
+    expect(landing).toContain("https://github.com/Ondelan-consulting/ondelan-scan#from-source");
 
     const launch = readFileSync(join(repoRoot, "docs/LAUNCH.md"), "utf8");
-    expect(launch).toContain("git tag -s v0.1.0");
-    expect(launch).toContain("git tag -s v0 v0.1.0");
+    expect(launch).toContain("git tag v0.1.0");
+    expect(launch).toContain("git tag v0 v0.1.0");
+    expect(launch).not.toMatch(/git tag -s v0/);
+    expect(launch).toMatch(/Lead/);
+    expect(launch).toMatch(/Jean/);
     expect(existsSync(join(repoRoot, "docs/releases/v0.1.0.md"))).toBe(true);
+    const notes = readFileSync(join(repoRoot, "docs/releases/v0.1.0.md"), "utf8");
+    expect(notes).toContain("git tag v0.1.0");
+    expect(notes).toContain("git tag v0 v0.1.0");
+    expect(notes).toMatch(/trusted publisher/i);
+    expect(notes).toMatch(/Marketplace/);
 
     const dependabot = readFileSync(join(repoRoot, ".github/dependabot.yml"), "utf8");
     expect(dependabot).toContain("npm-minor-patch");

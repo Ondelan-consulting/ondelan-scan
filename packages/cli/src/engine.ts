@@ -194,6 +194,7 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
             location: rel,
             evidence: redactText(f.evidence),
             reason: fileIgnore.reason,
+            source: "config",
           });
           continue;
         }
@@ -205,6 +206,7 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
             location: rel,
             evidence: redactText(f.evidence),
             reason: inline.reason,
+            source: "inSource",
           });
           continue;
         }

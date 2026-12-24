@@ -1,4 +1,4 @@
-# Launch steps (Jean only)
+# Launch steps (Lead and Jean)
 
 The GitHub repo is **public**. Do not publish the npm package until 2FA is on.
 
@@ -10,7 +10,7 @@ Ondelan Scan v0.1 ships as:
 
 GitHub Pages publishes **only** `.github/pages-stub/` (a meta-refresh plus a link to `https://ondelan.com/scan/`). `apps/web` still builds in CI so the landing source stays green; it is **not** deployed. **Do not attach a CNAME.**
 
-CI still runs `npm run build` (CLI + `apps/web`). npm publish is still a signed tag, not this agent.
+CI still runs `npm run build` (CLI + `apps/web`). npm publish is still a git tag, not this agent.
 
 ## 0. Accounts you need
 
@@ -50,22 +50,24 @@ CI still runs `npm run build` (CLI + `apps/web`). npm publish is still a signed 
 6. **Trusted publishing (preferred) + provenance.** Do not put an npm token in GitHub Actions.
    - On npmjs.com: enable **2FA**, then **Trusted Publisher** for GitHub Actions: repository `Ondelan-consulting/ondelan-scan`, workflow file `release.yml`, environment empty unless you add one.
    - Docs: https://docs.npmjs.com/trusted-publishers
-   - After that, publish by **signed git tag** (see below), not `npm publish` from a laptop. The workflow runs `npm publish --access public --provenance` with `id-token: write`.
+   - After that, publish by **git tag** (see below), not `npm publish` from a laptop. The workflow runs `npm publish --access public --provenance` with `id-token: write`.
    - First publish still needs you to **claim the name** `ondelan-scan` (create the package once if trusted publishing requires an existing package: `npm publish` from your laptop with 2FA **once**, then switch to tags).
+   - **Jean** enables trusted publishing and the GitHub Marketplace listing. This agent does not.
 
-7. **Signed git tags** (Jean only; this agent does not create tags)
+7. **Lightweight tags (Lead)** — this agent does not create tags
 
-   Draft notes: [docs/releases/v0.1.0.md](releases/v0.1.0.md). After review:
+   Draft notes: [docs/releases/v0.1.0.md](releases/v0.1.0.md). After review, **Lead** creates lightweight tags. **`v0.1.0` first, then `v0`:**
 
    ```bash
    git checkout main
    git pull
-   git tag -s v0.1.0 -m "ondelan-scan 0.1.0"
-   git tag -s v0 v0.1.0
-   git push origin v0.1.0 v0
+   git tag v0.1.0
+   git tag v0 v0.1.0
+   git push origin v0.1.0
+   git push origin v0
    ```
 
-   `v0` is the moving major tag for `uses: Ondelan-consulting/ondelan-scan@v0`. Protect tags in GitHub (Settings → Rules) so only you can push `v*`. Actions are pinned by commit SHA (S21 / Trivy-class supply chain).
+   `v0` is the moving major tag for `uses: Ondelan-consulting/ondelan-scan@v0`. Push `v0.1.0` first so npm publish runs once; then push `v0`. Protect tags in GitHub (Settings → Rules) so only Lead can push `v*`. Actions are pinned by commit SHA (S21 / Trivy-class supply chain).
 
 If `ondelan-scan` is taken, stop and rename (for example `@ondelan/scan`) in `packages/cli/package.json` `name` and the README install line, then publish.
 
