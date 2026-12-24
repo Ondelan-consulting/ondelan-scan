@@ -27,6 +27,12 @@ export function baseOpts(path: string, extra: Partial<CliOptions> = {}): CliOpti
     proveOwnership: false,
     online: false,
     verbose: false,
+    format: "terminal",
+    failOn: "high",
+    noWrite: false,
+    only: [],
+    skip: [],
+    exclude: [],
     ...extra,
   };
 }

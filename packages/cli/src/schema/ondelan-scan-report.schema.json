@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://scan.ondelan.com/schema/ondelan-scan-report.schema.json",
+  "title": "Ondelan Scan report",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["generatedAt", "tool", "target", "findings", "checked", "notChecked", "summary"],
+  "properties": {
+    "generatedAt": { "type": "string" },
+    "tool": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" }
+      }
+    },
+    "target": {
+      "type": "object",
+      "required": ["path", "db", "active"],
+      "properties": {
+        "path": { "type": "string" },
+        "db": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "activeOrigin": { "type": "string" }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["checkId", "title", "severity", "category", "evidence", "message", "fix"],
+        "properties": {
+          "checkId": { "type": "string" },
+          "ruleId": { "type": "string" },
+          "title": { "type": "string" },
+          "severity": { "enum": ["critical", "high", "medium", "low"] },
+          "category": { "type": "string" },
+          "evidence": { "type": "string" },
+          "message": { "type": "string" },
+          "fix": { "type": "string" }
+        }
+      }
+    },
+    "checked": { "type": "array", "items": { "type": "string" } },
+    "notChecked": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["checkId", "reason"],
+        "properties": {
+          "checkId": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["critical", "high", "medium", "low", "total"],
+      "properties": {
+        "critical": { "type": "integer" },
+        "high": { "type": "integer" },
+        "medium": { "type": "integer" },
+        "low": { "type": "integer" },
+        "total": { "type": "integer" }
+      }
+    },
+    "notes": { "type": "array", "items": { "type": "string" } },
+    "skipped": { "type": "array" },
+    "cta": { "type": "object" }
+  }
+}

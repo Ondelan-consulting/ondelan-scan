@@ -1,0 +1,61 @@
+name: Ondelan Scan
+description: Scan a project YOU OWN for common vibe-coded-app failures (Supabase, Stripe, LLM APIs).
+author: Ondelan Conseil
+branding:
+  icon: shield
+  color: purple
+inputs:
+  path:
+    description: Project directory to scan (must be a project you own)
+    required: false
+    default: "."
+  fail-on:
+    description: Exit 1 at this severity or worse (critical, high, medium, low, none)
+    required: false
+    default: high
+  format:
+    description: stdout format (sarif, json, terminal, md, html)
+    required: false
+    default: sarif
+  no-write:
+    description: If "true", do not write report files into the workspace
+    required: false
+    default: "true"
+outputs:
+  exit-code:
+    description: Process exit code from ondelan-scan
+    value: ${{ steps.scan.outputs.exit-code }}
+runs:
+  using: composite
+  steps:
+    - name: Setup Node.js
+      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: "20"
+
+    - name: Run ondelan-scan
+      id: scan
+      shell: bash
+      env:
+        ONDELAN_PATH: ${{ inputs.path }}
+        ONDELAN_FAIL_ON: ${{ inputs.fail-on }}
+        ONDELAN_FORMAT: ${{ inputs.format }}
+        ONDELAN_NO_WRITE: ${{ inputs.no-write }}
+      run: |
+        set -euo pipefail
+        ARGS=(--path "$ONDELAN_PATH" --format "$ONDELAN_FORMAT" --fail-on "$ONDELAN_FAIL_ON")
+        if [ "$ONDELAN_NO_WRITE" = "true" ]; then
+          ARGS+=(--no-write)
+        fi
+        set +e
+        if [ -x "$GITHUB_WORKSPACE/node_modules/.bin/ondelan-scan" ]; then
+          "$GITHUB_WORKSPACE/node_modules/.bin/ondelan-scan" "${ARGS[@]}"
+        elif [ -f "$GITHUB_ACTION_PATH/packages/cli/dist/cli.js" ]; then
+          node "$GITHUB_ACTION_PATH/packages/cli/dist/cli.js" "${ARGS[@]}"
+        else
+          npx --yes ondelan-scan "${ARGS[@]}"
+        fi
+        CODE=$?
+        set -e
+        echo "exit-code=$CODE" >> "$GITHUB_OUTPUT"
+        exit "$CODE"
