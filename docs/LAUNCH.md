@@ -113,6 +113,8 @@ Optional: add `/scan/` to the ondelan.com sitemap later. Not required for v0.1.
 
 `firebase.json` still describes Hosting for a future Cloud Functions project. Do **not** deploy Hosting now. When you need callable functions, create the Firebase project then; keep the brochure on ondelan.com.
 
+MCP package `ondelan-scan-mcp` is a second npm name (workspace `packages/mcp`). Enable trusted publishing for it the same way when you are ready. Catalog submits (MCP Registry, Smithery, Cursor Directory, Docker MCP Catalog, awesome-mcp-servers, Claude Code marketplace) are prepared under `distribution/` and listed in `distribution/README.md`. **Do not submit them from an agent.**
+
 ## 7. What this repo will not do for you
 
 - It does not `npm publish`
@@ -121,6 +123,7 @@ Optional: add `/scan/` to the ondelan.com sitemap later. Not required for v0.1.
 - It does not create DNS records
 - It does not `firebase deploy`
 - It does not create the npm org or 2FA
+- It does not submit MCP catalogs, Smithery, Cursor Directory, Docker MCP Catalog, or awesome-mcp-servers
 
 ## 8. Smoke after launch
 

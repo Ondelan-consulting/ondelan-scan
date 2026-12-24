@@ -1,0 +1,10 @@
+# Copy to the repository root only when Jean deploys to Smithery.
+# Docs: https://smithery.ai (startCommand stdio is the documented local shape)
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    properties: {}
+  commandFunction: |-
+    (config) => ({ command: 'npx', args: ['-y', 'ondelan-scan-mcp'] })
+  exampleConfig: {}

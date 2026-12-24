@@ -3,13 +3,18 @@
 
 import { join } from "node:path";
 import { DEFAULT_FAIL_ON, parseFailOn, type FailOn } from "./exit-code.js";
+import { AGENT_KINDS, parseAgentKind, type AgentKind } from "./init-agent.js";
 
-export type OutputFormat = "terminal" | "text" | "json" | "sarif" | "md" | "html";
+export type OutputFormat = "terminal" | "text" | "json" | "sarif" | "md" | "html" | "prompt";
 
 export interface CliOptions {
   help: boolean;
   version: boolean;
   listChecks: boolean;
+  /** Subcommand: write MCP + agent instruction files. */
+  init: boolean;
+  agent?: AgentKind;
+  dryRun: boolean;
   path: string;
   out: string;
   /** True when the user passed --out. Default out is <path>/.ondelan/. */
@@ -42,12 +47,12 @@ export interface CliOptions {
   exclude: string[];
 }
 
-const FORMATS = new Set<OutputFormat>(["terminal", "text", "json", "sarif", "md", "html"]);
+const FORMATS = new Set<OutputFormat>(["terminal", "text", "json", "sarif", "md", "html", "prompt"]);
 
 function parseFormat(value: string): OutputFormat {
   const v = value.trim().toLowerCase() as OutputFormat;
   if (!FORMATS.has(v)) {
-    throw new Error(`--format must be terminal|text|json|sarif|md|html (got ${value})`);
+    throw new Error(`--format must be terminal|text|json|sarif|md|html|prompt (got ${value})`);
   }
   return v;
 }
@@ -75,6 +80,8 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     help: false,
     version: false,
     listChecks: false,
+    init: false,
+    dryRun: false,
     path: process.cwd(),
     out: process.cwd(),
     outExplicit: false,
@@ -111,6 +118,15 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       case "--list-checks":
         opts.listChecks = true;
         break;
+      case "--dry-run":
+        opts.dryRun = true;
+        break;
+      case "--agent": {
+        const r = takeValue(argv, i, "--agent");
+        opts.agent = parseAgentKind(r.value);
+        i = r.next;
+        break;
+      }
       case "--path": {
         const r = takeValue(argv, i, "--path");
         opts.path = r.value;
@@ -224,6 +240,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
         if (a.startsWith("-")) {
           throw new Error(`Unknown flag: ${a}`);
         }
+        if (a === "init") {
+          opts.init = true;
+          break;
+        }
         opts.path = a;
     }
   }
@@ -259,10 +279,13 @@ Options:
   --db <postgres-url>   Read-only live DB scan (never read from DATABASE_URL unless you pass --db-env)
   --db-env <NAME>       Use the named env var as --db (e.g. --db-env DATABASE_URL)
   --json                Also write ondelan-scan-report.json
-  --format <fmt>        stdout format: terminal|text|json|sarif|md|html (default: terminal)
+  --format <fmt>        stdout format: terminal|text|json|sarif|md|html|prompt (default: terminal)
   --fail-on <sev>       Exit 1 at this severity or worse: critical|high|medium|low|none
                         (default: high). none always exits 0 for findings.
   --no-write            Do not write report files (stdout / CI only)
+  init --agent <name>   Write MCP config + agent instruction files (missing files only)
+  --agent <name>        cursor|claude|copilot|codex|gemini|all (required with init)
+  --dry-run             With init: print paths that would be written; do not create files
   --only <ids>          Run only these check ids (comma-separated)
   --skip <ids>          Skip these check ids (comma-separated)
   --exclude <globs>     Extra ignore globs (comma-separated; reason = CLI --exclude)
@@ -279,6 +302,10 @@ Options:
   --verbose             List skipped paths (unreadable files, escaped/cyclic symlinks)
   -h, --help            Show this help
   -v, --version         Print version
+
+  ondelan-scan init --agent ${AGENT_KINDS.join("|")} [--path <dir>] [--dry-run]
+                        Create missing agent/MCP files. Existing files are never overwritten;
+                        the snippet to add by hand is printed instead.
 
 Hard rules:
   Only scan projects you own.

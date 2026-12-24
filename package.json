@@ -6,6 +6,7 @@
   "license": "Apache-2.0",
   "workspaces": [
     "packages/cli",
+    "packages/mcp",
     "apps/web"
   ],
   "engines": {
@@ -16,12 +17,13 @@
     "ondelan-scan-mcp": "./bin/ondelan-scan-mcp.mjs"
   },
   "scripts": {
-    "prepare": "npm run build -w ondelan-scan",
-    "lint": "npm run lint -w ondelan-scan && npm run lint -w @ondelan/scan-web",
-    "typecheck": "npm run typecheck -w ondelan-scan && npm run typecheck -w @ondelan/scan-web",
-    "test": "npm test -w ondelan-scan",
-    "build": "npm run build -w ondelan-scan && npm run build -w @ondelan/scan-web",
+    "prepare": "npm run build -w ondelan-scan && npm run build -w ondelan-scan-mcp",
+    "lint": "npm run lint -w ondelan-scan && npm run lint -w ondelan-scan-mcp && npm run lint -w @ondelan/scan-web",
+    "typecheck": "npm run typecheck -w ondelan-scan && npm run typecheck -w ondelan-scan-mcp && npm run typecheck -w @ondelan/scan-web",
+    "test": "npm test -w ondelan-scan && npm test -w ondelan-scan-mcp",
+    "build": "npm run build -w ondelan-scan && npm run build -w ondelan-scan-mcp && npm run build -w @ondelan/scan-web",
     "pack:cli": "npm run build -w ondelan-scan && npm pack -w ondelan-scan",
+    "pack:mcp": "npm run build -w ondelan-scan && npm run build -w ondelan-scan-mcp && npm pack -w ondelan-scan-mcp",
     "audit": "npm audit --audit-level=moderate"
   },
   "repository": {
@@ -32,5 +34,8 @@
     "url": "https://github.com/Ondelan-consulting/ondelan-scan/issues"
   },
   "homepage": "https://ondelan.com/scan/",
-  "author": "Ondelan Conseil <hello@ondelan.com> (https://ondelan.com)"
+  "author": "Ondelan Conseil <hello@ondelan.com> (https://ondelan.com)",
+  "overrides": {
+    "zod": "4.6.7"
+  }
 }

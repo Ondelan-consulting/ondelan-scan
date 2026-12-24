@@ -72,6 +72,8 @@ jobs:
           REPO="$PWD"
           TARBALL=$(npm pack -w ondelan-scan --pack-destination /tmp | tail -n 1)
           echo "Packed $TARBALL"
+          MCP_TARBALL=$(npm pack -w ondelan-scan-mcp --pack-destination /tmp | tail -n 1)
+          echo "Packed MCP $MCP_TARBALL"
           mkdir -p /tmp/ondelan-pack-test
           cd /tmp/ondelan-pack-test
           npm init -y >/dev/null
@@ -99,3 +101,8 @@ jobs:
           "$BIN" --list-checks | grep -q secrets-client-exposure
           "$BIN" --list-checks | grep -q s8-user-metadata-roles
           "$BIN" --list-checks | grep -q skill-binaries
+          mkdir -p /tmp/ondelan-mcp-pack-test
+          cd /tmp/ondelan-mcp-pack-test
+          npm init -y >/dev/null
+          npm install "/tmp/${TARBALL}" "/tmp/${MCP_TARBALL}" --omit=dev
+          test -x ./node_modules/.bin/ondelan-scan-mcp

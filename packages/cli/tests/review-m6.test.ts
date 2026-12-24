@@ -247,7 +247,7 @@ describe("M6 parseArgs", () => {
   });
 
   it("rejects unknown --format and --fail-on", () => {
-    expect(() => parseArgs(["--format", "xml"], {})).toThrow(/--format/);
+    expect(() => parseArgs(["--format", "xml"], {})).toThrow(/--format must be terminal\|text\|json\|sarif\|md\|html\|prompt/);
     expect(() => parseArgs(["--fail-on", "urgent"], {})).toThrow(/--fail-on/);
   });
 });

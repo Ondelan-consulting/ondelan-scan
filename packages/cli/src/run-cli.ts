@@ -7,6 +7,7 @@ import { formatCheckList, loadChecks } from "./checks/loader.js";
 import { runScan } from "./engine.js";
 import { exitCodeFor } from "./exit-code.js";
 import { generateOwnershipToken, parseHttpUrl, proveOwnershipInstructions } from "./ownership.js";
+import { initAgentFiles } from "./init-agent.js";
 import { helpText, parseArgs } from "./parse-args.js";
 import { redactText } from "./redact.js";
 import { getVersion } from "./version.js";
@@ -22,7 +23,7 @@ export interface CliIo {
   env?: NodeJS.ProcessEnv;
 }
 
-const MACHINE = new Set(["json", "sarif", "md", "html"]);
+const MACHINE = new Set(["json", "sarif", "md", "html", "prompt"]);
 
 export async function runCli(argv: string[], io: CliIo = process): Promise<number> {
   let opts;
@@ -46,6 +47,32 @@ export async function runCli(argv: string[], io: CliIo = process): Promise<numbe
     printBanner(io.stderr);
     const checks = await loadChecks();
     io.stdout.write(`${formatCheckList(checks)}\n`);
+    return 0;
+  }
+  if (opts.init) {
+    printBanner(io.stderr);
+    if (!opts.agent) {
+      io.stderr.write(`init requires --agent ${["cursor", "claude", "copilot", "codex", "gemini", "all"].join("|")}\n`);
+      return 2;
+    }
+    const result = initAgentFiles({ root: resolve(opts.path), agent: opts.agent, dryRun: opts.dryRun });
+    if (opts.dryRun) {
+      io.stdout.write("Dry run. Would write (missing files only):\n");
+      for (const p of result.planned) {
+        const exists = result.skipped.some((s) => s.path === p);
+        io.stdout.write(`  ${exists ? "skip (exists)" : "write"} ${p}\n`);
+      }
+    } else {
+      io.stdout.write("Wrote:\n");
+      if (!result.written.length) io.stdout.write("  (nothing; every target file already exists)\n");
+      for (const p of result.written) io.stdout.write(`  ${p}\n`);
+    }
+    if (result.skipped.length) {
+      io.stderr.write("\nAlready exists (not overwritten). Add this snippet by hand if needed:\n");
+      for (const s of result.skipped) {
+        io.stderr.write(`\n# ${s.path}\n${s.snippet.endsWith("\n") ? s.snippet : `${s.snippet}\n`}`);
+      }
+    }
     return 0;
   }
   if (opts.proveOwnership) {

@@ -24,6 +24,7 @@
       <a class="wordmark" href="./">ondelan<span>.</span> scan</a>
       <nav aria-label="Main">
         <a href="#checks">What it checks</a>
+        <a href="#editors">AI editors</a>
         <a href="#sample">Sample report</a>
         <a href="#cta">Human review</a>
         <a href="https://ondelan.com">Ondelan Conseil</a>
@@ -115,7 +116,23 @@ npx ondelan-scan --online               # optional npm registry lookups
 
 # GitHub Action (builds from the action checkout; no npm publish required)
 # - uses: Ondelan-consulting/ondelan-scan@v0</code></pre>
-        <p class="muted">Reports: terminal, <code>ondelan-scan-report.md</code>, <code>.html</code>. <code>--format json|sarif</code> is pipeable (banner on stderr). <code>--fix</code> never changes git, never pushes, and never applies SQL. Patches are labelled suggested, unreviewed.</p>
+        <p class="muted">Reports: terminal, <code>ondelan-scan-report.md</code>, <code>.html</code>. <code>--format json|sarif|prompt</code> is pipeable (banner on stderr). <code>--fix</code> never changes git, never pushes, and never applies SQL. Patches are labelled suggested, unreviewed.</p>
+      </section>
+
+      <section id="editors" class="container">
+        <p class="eyebrow">02b</p>
+        <h2>Use it in your AI editor</h2>
+        <p class="muted">
+          Vendor-neutral MCP: <code>npx ondelan-scan-mcp</code>. Works with Cursor, Claude Code, Claude Desktop, VS Code + Copilot, Windsurf, Codex, Gemini CLI, Zed, Cline, and Continue. Read-only local scan. No telemetry.
+        </p>
+        <p class="muted" style="margin-top: 0.75rem">
+          Install steps (each snippet cites that client’s official docs):
+          <a href="https://github.com/Ondelan-consulting/ondelan-scan/blob/main/docs/integrations.md">docs/integrations.md</a>.
+          Or: <code>npx ondelan-scan init --agent all</code> (creates missing files only).
+        </p>
+        <p class="muted" style="margin-top: 0.75rem">
+          No MCP? <code>npx ondelan-scan --format prompt --no-write</code> prints a paste-ready prompt for any chat AI.
+        </p>
       </section>
 
       <section id="sample" class="container">

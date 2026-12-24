@@ -32,7 +32,9 @@ Checks are plugins. Prefer a **YAML rule** in `skills/<id>.yaml` when a glob + r
    - `packages/cli/tests/fixtures/<id>/vulnerable/` must produce at least one finding for this check
    - `packages/cli/tests/fixtures/<id>/safe/` must produce **zero** findings for this check (false-positive guard)
 7. Keys in fixtures must be obviously fake: `sk_test_FAKE...`, `sk-proj-FAKE...`, JWT signatures `FAKESIGNATURE`.
-8. Open a PR. CI runs lint, typecheck, tests, build, Gitleaks, and a packed-tarball smoke scan.
+8. Open a PR. CI runs lint, typecheck, tests, build, Gitleaks, and packed-tarball smokes (CLI + MCP).
+
+The vendor-neutral MCP server is `packages/mcp` (`npx ondelan-scan-mcp`). Do not add editor-specific (Cursor-only, Claude-only) strings to MCP tool output. `--fix` remains an explicit CLI flag; MCP tools are read-only.
 
 ### Check skeleton
 

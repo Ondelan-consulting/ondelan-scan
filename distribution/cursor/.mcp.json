@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ondelan-scan": {
+      "command": "npx",
+      "args": ["-y", "ondelan-scan-mcp"]
+    }
+  }
+}
