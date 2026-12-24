@@ -1,7 +1,7 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
-import { existsSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { CTA } from "./cta.js";
 
@@ -63,6 +63,8 @@ npx ondelan-scan --format prompt --no-write
 npx ondelan-scan --fix
 npx ondelan-scan --list-checks
 \`\`\`
+
+Not yet on npm: use from source (\`node packages/cli/dist/cli.js\` and \`node packages/mcp/dist/index.js\`).
 
 \`--fix\` prints suggested, unreviewed patches and does not change git. Do not auto-apply patches unless the user passed \`--fix\` or \`--fix-commit\` explicitly. Never push. Never apply SQL.
 
@@ -205,6 +207,19 @@ export class InitJailError extends Error {
   }
 }
 
+function nodeErrno(err: unknown): string | undefined {
+  if (typeof err === "object" && err !== null && "code" in err && typeof (err as { code: unknown }).code === "string") {
+    return (err as { code: string }).code;
+  }
+  return undefined;
+}
+
+function refuseExisting(rel: string): never {
+  throw new InitJailError(
+    `init --agent refuses existing path (including a dangling symlink): ${rel}`,
+  );
+}
+
 function isInsideRoot(rootAbs: string, targetAbs: string): boolean {
   const prefix = rootAbs.endsWith(sep) ? rootAbs : rootAbs + sep;
   return targetAbs === rootAbs || targetAbs.startsWith(prefix);
@@ -225,13 +240,13 @@ export function assertSafeInitDest(root: string, relativePath: string): { dest: 
   let cur = rootAbs;
   for (let i = 0; i < parts.length; i++) {
     cur = join(cur, parts[i]!);
-    if (!existsSync(cur)) {
-      return { dest, exists: false };
-    }
     let st;
     try {
       st = lstatSync(cur);
-    } catch {
+    } catch (err) {
+      if (nodeErrno(err) === "ENOENT") {
+        return { dest, exists: false };
+      }
       throw new InitJailError(`init --agent cannot lstat ${relative(rootAbs, cur) || cur}`);
     }
     if (st.isSymbolicLink()) {
@@ -256,10 +271,23 @@ function mkdirParentsSafe(rootAbs: string, dest: string): void {
   let cur = rootAbs;
   for (const part of parts) {
     cur = join(cur, part);
-    if (!existsSync(cur)) {
-      mkdirSync(cur);
+    let st;
+    try {
+      st = lstatSync(cur);
+    } catch (err) {
+      if (nodeErrno(err) !== "ENOENT") {
+        throw new InitJailError(`init --agent cannot lstat ${relative(rootAbs, cur) || cur}`);
+      }
+      try {
+        mkdirSync(cur);
+      } catch (mkdirErr) {
+        if (nodeErrno(mkdirErr) === "EEXIST") {
+          refuseExisting(relative(rootAbs, cur) || cur);
+        }
+        throw new InitJailError(`init --agent cannot create directory ${relative(rootAbs, cur) || cur}`);
+      }
+      st = lstatSync(cur);
     }
-    const st = lstatSync(cur);
     if (st.isSymbolicLink()) {
       throw new InitJailError(`init --agent refuses symlink: ${relative(rootAbs, cur) || cur}`);
     }
@@ -293,7 +321,14 @@ export function initAgentFiles(opts: {
     }
     if (opts.dryRun) continue;
     mkdirParentsSafe(root, plan.dest);
-    writeFileSync(plan.dest, plan.file.contents, { encoding: "utf8", flag: "wx" });
+    try {
+      writeFileSync(plan.dest, plan.file.contents, { encoding: "utf8", flag: "wx" });
+    } catch (err) {
+      if (nodeErrno(err) === "EEXIST") {
+        refuseExisting(plan.file.relativePath);
+      }
+      throw new InitJailError(`init --agent cannot write ${plan.file.relativePath}`);
+    }
     written.push(plan.dest);
   }
 
