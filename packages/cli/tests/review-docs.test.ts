@@ -67,6 +67,54 @@ describe("Round 5 docs", () => {
     expect(pkg.homepage).toBe("https://ondelan.com/scan/");
   });
 
+  it("Action uses @v0, builds from GITHUB_ACTION_PATH, and pins SHAs", () => {
+    const action = readFileSync(join(repoRoot, "action.yml"), "utf8");
+    expect(action).toContain("name: Ondelan Scan");
+    expect(action).toContain("GITHUB_ACTION_PATH");
+    expect(action).toContain("npm ci");
+    expect(action).toContain("npm run build -w ondelan-scan");
+    expect(action).toContain("packages/cli/dist/cli.js");
+    expect(action).toContain("GITHUB_WORKSPACE");
+    expect(action).not.toContain("npx --yes");
+    expect(action).not.toContain("node_modules/.bin/ondelan-scan");
+    expect(action).toContain(
+      "github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c",
+    );
+
+    const readme = readFileSync(join(repoRoot, "README.md"), "utf8");
+    expect(readme).toContain("uses: Ondelan-consulting/ondelan-scan@v0");
+    expect(readme).not.toMatch(/ondelan-scan@main/);
+
+    const landing = readFileSync(join(repoRoot, "apps/web/index.html"), "utf8");
+    expect(landing).toContain("Ondelan-consulting/ondelan-scan@v0");
+
+    const launch = readFileSync(join(repoRoot, "docs/LAUNCH.md"), "utf8");
+    expect(launch).toContain("git tag -s v0.1.0");
+    expect(launch).toContain("git tag -s v0 v0.1.0");
+    expect(existsSync(join(repoRoot, "docs/releases/v0.1.0.md"))).toBe(true);
+
+    const dependabot = readFileSync(join(repoRoot, ".github/dependabot.yml"), "utf8");
+    expect(dependabot).toContain("npm-minor-patch");
+    expect(dependabot).toContain("github-actions:");
+
+    const checkoutPin = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1";
+    for (const rel of [
+      ".github/workflows/ci.yml",
+      ".github/workflows/pages.yml",
+      ".github/workflows/release.yml",
+      ".github/workflows/scorecard.yml",
+    ]) {
+      expect(readFileSync(join(repoRoot, rel), "utf8")).toContain(checkoutPin);
+    }
+    const scorecard = readFileSync(join(repoRoot, ".github/workflows/scorecard.yml"), "utf8");
+    expect(scorecard).toContain(
+      "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",
+    );
+    expect(scorecard).toContain(
+      "github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c",
+    );
+  });
+
   it("demo transcript can be regenerated from scripts/record-demo.sh", () => {
     const sh = readFileSync(join(repoRoot, "scripts/record-demo.sh"), "utf8");
     expect(sh).toContain("docs/demo-transcript.txt");

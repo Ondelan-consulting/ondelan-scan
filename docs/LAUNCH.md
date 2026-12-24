@@ -53,16 +53,19 @@ CI still runs `npm run build` (CLI + `apps/web`). npm publish is still a signed 
    - After that, publish by **signed git tag** (see below), not `npm publish` from a laptop. The workflow runs `npm publish --access public --provenance` with `id-token: write`.
    - First publish still needs you to **claim the name** `ondelan-scan` (create the package once if trusted publishing requires an existing package: `npm publish` from your laptop with 2FA **once**, then switch to tags).
 
-7. **Signed git tags**
+7. **Signed git tags** (Jean only; this agent does not create tags)
+
+   Draft notes: [docs/releases/v0.1.0.md](releases/v0.1.0.md). After review:
 
    ```bash
    git checkout main
    git pull
    git tag -s v0.1.0 -m "ondelan-scan 0.1.0"
-   git push origin v0.1.0
+   git tag -s v0 v0.1.0
+   git push origin v0.1.0 v0
    ```
 
-   Protect tags in GitHub (Settings → Rules) so only you can push `v*`. Actions are pinned by commit SHA (S21 / Trivy-class supply chain).
+   `v0` is the moving major tag for `uses: Ondelan-consulting/ondelan-scan@v0`. Protect tags in GitHub (Settings → Rules) so only you can push `v*`. Actions are pinned by commit SHA (S21 / Trivy-class supply chain).
 
 If `ondelan-scan` is taken, stop and rename (for example `@ondelan/scan`) in `packages/cli/package.json` `name` and the README install line, then publish.
 

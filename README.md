@@ -46,7 +46,7 @@ npx ondelan-scan --list-checks
 CI:
 
 ```yaml
-- uses: Ondelan-consulting/ondelan-scan@main
+- uses: Ondelan-consulting/ondelan-scan@v0
   with:
     path: .
     fail-on: high

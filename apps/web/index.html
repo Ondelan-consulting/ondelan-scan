@@ -108,7 +108,10 @@ npx ondelan-scan --list-checks
 npx ondelan-scan --fix                  # print suggested patches; git unchanged
 npx ondelan-scan --fix-commit           # NEW local branch after a notice
 npx ondelan-scan --format json --no-write
-npx ondelan-scan --online               # optional npm registry lookups</code></pre>
+npx ondelan-scan --online               # optional npm registry lookups
+
+# GitHub Action (builds from the action checkout; no npm publish required)
+# - uses: Ondelan-consulting/ondelan-scan@v0</code></pre>
         <p class="muted">Reports: terminal, <code>ondelan-scan-report.md</code>, <code>.html</code>. <code>--format json|sarif</code> is pipeable (banner on stderr). <code>--fix</code> never changes git, never pushes, and never applies SQL. Patches are labelled suggested, unreviewed.</p>
       </section>
 

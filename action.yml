@@ -43,19 +43,21 @@ runs:
         ONDELAN_NO_WRITE: ${{ inputs.no-write }}
       run: |
         set -euo pipefail
-        ARGS=(--path "$ONDELAN_PATH" --format "$ONDELAN_FORMAT" --fail-on "$ONDELAN_FAIL_ON")
+        ACTION_ROOT="$GITHUB_ACTION_PATH"
+        cd "$ACTION_ROOT"
+        npm ci
+        npm run build -w ondelan-scan
+        SCAN_PATH="$ONDELAN_PATH"
+        if [[ "$SCAN_PATH" != /* ]]; then
+          SCAN_PATH="${GITHUB_WORKSPACE}/${SCAN_PATH}"
+        fi
+        ARGS=(--path "$SCAN_PATH" --format "$ONDELAN_FORMAT" --fail-on "$ONDELAN_FAIL_ON")
         if [ "$ONDELAN_NO_WRITE" = "true" ]; then
           ARGS+=(--no-write)
         fi
         STDOUT_FILE="${RUNNER_TEMP:-/tmp}/ondelan-stdout.txt"
         set +e
-        if [ -x "$GITHUB_WORKSPACE/node_modules/.bin/ondelan-scan" ]; then
-          "$GITHUB_WORKSPACE/node_modules/.bin/ondelan-scan" "${ARGS[@]}" >"$STDOUT_FILE"
-        elif [ -f "$GITHUB_ACTION_PATH/packages/cli/dist/cli.js" ]; then
-          node "$GITHUB_ACTION_PATH/packages/cli/dist/cli.js" "${ARGS[@]}" >"$STDOUT_FILE"
-        else
-          npx --yes ondelan-scan "${ARGS[@]}" >"$STDOUT_FILE"
-        fi
+        node "$ACTION_ROOT/packages/cli/dist/cli.js" "${ARGS[@]}" >"$STDOUT_FILE"
         CODE=$?
         set -e
         cat "$STDOUT_FILE"
