@@ -27,7 +27,7 @@ Checks are plugins. Prefer a **YAML rule** in `skills/<id>.yaml` when a glob + r
    - `modes`: `static` (repo files), `live-db` (read-only `--db`), or `active` (opt-in live HTTP, ownership required)
    - `references`: the advisory URL plus any vendor docs
 4. Implement `detect(ctx)` so it returns findings with **evidence** (`file:line` or `schema.table / policy`) and a **fix** string. Never put secrets or connection strings in findings; use `redactSecret()`.
-5. Add `suggestFix()` when a deterministic patch exists: SQL plus matching rollback SQL, and/or a TypeScript snippet. `--fix` writes **suggested, unreviewed** files onto a **new local git branch** only. It never pushes and never applies SQL to a database. Do not add AI-written or Jean-reviewed patches here (paid).
+5. Add `suggestFix()` when a deterministic patch exists: SQL plus matching rollback SQL, and/or a TypeScript snippet. `--fix` **prints** suggested, unreviewed patches and does not change git. `--fix-commit` writes them onto a **new local git branch** after a printed notice. Neither flag pushes or applies SQL. Do not add AI-written or Jean-reviewed patches here (paid).
 6. Add fixtures:
    - `packages/cli/tests/fixtures/<id>/vulnerable/` must produce at least one finding for this check
    - `packages/cli/tests/fixtures/<id>/safe/` must produce **zero** findings for this check (false-positive guard)
@@ -86,8 +86,11 @@ Active checks must refuse unless the user passed `--i-own-this` **and** ownershi
 - Vitest, under `packages/cli/tests/`
 - Every check: vulnerable fixture flags, safe fixture stays quiet
 - Redaction: reports do not contain raw secrets or connection strings
-- `--fix` creates a local branch and does not push
+- `--fix` prints patches and does not change the git branch or working tree
+- `--fix-commit` creates a local branch after a notice and does not push
 - `--active` without proof exits non-zero
+- `--format json` stdout is parseable JSON (banner on stderr)
+- `--fail-on none` exits 0 even when findings exist
 
 ## Repo map
 

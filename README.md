@@ -6,48 +6,70 @@ By [Ondelan Conseil](https://ondelan.com) (Quebec). Apache-2.0. **No license key
 
 **Only scan projects you own.**
 
-```bash
-npx ondelan-scan
-```
+A quiet report means: **no issues found by these checks**. It does not mean the app is secure.
+
+## 60-second quickstart
 
 Node 20+. Nothing is uploaded. There is no telemetry.
 
-A quiet report means: **no issues found by these checks**. It does not mean the app is secure.
+```bash
+npx ondelan-scan --path ./your-app --no-write
+```
 
-## 30-second demo
+That prints a terminal report and exits `1` if any **critical** or **high** finding exists (`--fail-on high` is the default). `--no-write` keeps the working tree clean.
+
+```bash
+npx ondelan-scan --path ./your-app                  # also writes .md + .html
+npx ondelan-scan --format json --no-write | jq .summary
+npx ondelan-scan --format sarif --no-write > ondelan-scan.sarif
+npx ondelan-scan --list-checks
+```
+
+CI:
+
+```yaml
+- uses: jrking365/ondelan-scan@main
+  with:
+    path: .
+    fail-on: high
+    format: sarif
+```
+
+Or: `npx ondelan-scan --path . --format sarif --no-write --fail-on high`.
+
+## Demo
+
+Reproducible recording: [docs/demo.svg](docs/demo.svg). HTML report: [docs/report-sample.svg](docs/report-sample.svg). Full transcript: [docs/demo-transcript.txt](docs/demo-transcript.txt). Regenerate with `scripts/record-demo.sh`.
 
 ```text
-$ npx ondelan-scan --path ./packages/cli/tests/fixtures/supabase-policy-too-broad/vulnerable
+$ npx ondelan-scan --path ./packages/cli/tests/fixtures/supabase-policy-too-broad/vulnerable --no-write --fail-on none
 Ondelan Scan v0.1.0  ·  ondelan.com
 ONLY SCAN PROJECTS YOU OWN.
+
+Findings: 2  (critical 2, high 0, medium 0, low 0)
 
 CRITICAL
   [supabase-policy-too-broad] Policy open_read on public.profiles is always true
     evidence: supabase/migrations/001.sql:3
-    Policy "open_read" on public.profiles (roles: anon) uses USING (true).
-    RLS is enabled but too broad: the anon key can still read every row.
+    Why it matters: Policy "open_read" on public.profiles (roles: anon) uses USING (true).
+    RLS is enabled but too broad: the anon key can still read or write every row.
   [supabase-policy-too-broad] Policy open_write on public.profiles is always true
     evidence: supabase/migrations/001.sql:6
-    Policy "open_write" on public.profiles (roles: public) uses WITH CHECK (true).
+    Why it matters: Policy "open_write" on public.profiles (roles: public) uses WITH CHECK (true).
     RLS is enabled but too broad: the anon key can still read or write every row.
-
-Not checked / available in the paid review:
-  - Two-account cross-user / IDOR verification
-  - AI-written fixes reviewed by Jean
-  ...
 
 Get a human-signed AI Security Review in 48h, with fixes, $149 USD
 https://buy.stripe.com/9B614m3410SL8SB1xwfw405
 ```
 
-Full transcript: [docs/demo-transcript.txt](docs/demo-transcript.txt).
+A test runs this fixture and asserts the README listing count matches a real scan.
 
 ## What it catches (free)
 
 | Area | Examples |
 | --- | --- |
-| Exposed keys | Stripe `sk_`, Supabase `service_role`, OpenAI/Anthropic keys in client code, `dist/` / `.next/static`, **git history**, `.env` / `.claude/` / `.cursor/` |
-| RLS leaks | Tables without RLS, `USING (true)`, authenticated policies with no `auth.uid()`, [CVE-2025-48757](https://nvd.nist.gov/vuln/detail/CVE-2025-48757) |
+| Exposed keys | Stripe `sk_`, Google `AIza`, `postgres://` URLs with a password, Supabase `service_role` **key material**, OpenAI/Anthropic keys in client code, `dist/` / `.next/static`, **git history**, `.env` |
+| RLS leaks | Tables without RLS in PostgREST-exposed schemas (`public` by default), `USING (true)`, authenticated policies with no `auth.uid()`, [CVE-2025-48757](https://nvd.nist.gov/vuln/detail/CVE-2025-48757) |
 | Stripe | Webhook skips `constructEvent` on the raw body, or has no `event.id` dedupe |
 | LLM spend | Provider calls with no auth, rate limit, or daily token cap |
 | Agents | Prompt injection concat/sinks, MCP shell/filesystem, SKILL.md that pipes a download to a shell |
@@ -67,29 +89,49 @@ Declarative YAML lives in [`skills/`](skills/). Agent Skills (Cursor/Claude) liv
 ```bash
 npx ondelan-scan
 npx ondelan-scan --path ./my-app
-npx ondelan-scan --db "$DATABASE_URL"          # read-only transaction
-npx ondelan-scan --json --out ./reports
-npx ondelan-scan --fix                         # print suggested patches (git unchanged)
-npx ondelan-scan --fix-commit                  # NEW local git branch; suggested, unreviewed
-npx ondelan-scan --online                      # npm registry 404s (optional)
+npx ondelan-scan --db-env DATABASE_URL          # read-only; never implicit
+npx ondelan-scan --format json --no-write
+npx ondelan-scan --fix                          # print suggested patches (git unchanged)
+npx ondelan-scan --fix-commit                   # NEW local git branch after a printed notice
+npx ondelan-scan --online                       # npm registry 404s (optional)
+npx ondelan-scan --fail-on none                 # report only; always exit 0 for findings
 ```
 
 `--active` sends GET/HEAD only to an origin you prove you own (`--db` match or `/.well-known/ondelan-scan.txt`) plus `--i-own-this`. No writes. No brute force.
 
+Pre-commit: see [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml). MCP: `npx ondelan-scan-mcp`.
+
 ## Reports
 
-Writes `ondelan-scan-report.md` and `.html` (add `--json` for JSON). Every finding has severity, evidence (`file:line` or table/policy), and a fix. Secrets are redacted to the **first 6 characters**. The report lists what was **not** checked, including paid human work that is not in this repo.
+Default writes `ondelan-scan-report.md` and `.html` (add `--json` for a JSON file). `--format json|sarif|md|html` prints that format on **stdout**; the banner stays on stderr so pipes work. `--no-write` skips files.
 
-## What it does not check (and will not pretend to)
+Every finding has severity, evidence (`file:line` or table/policy), why it matters, and a copy-paste fix. Secrets are redacted to a **vendor prefix plus the last 4 characters** (`sk_test_…0000`). The report lists what was **not** checked, including paid human work that is not in this repo.
+
+JSON Schema: [`packages/cli/src/schema/ondelan-scan-report.schema.json`](packages/cli/src/schema/ondelan-scan-report.schema.json).
+
+## Limitations
+
+These checks are a static (plus optional read-only DB / owned HTTP) pass over a repo you own. They are **not** a pentest, a guarantee, or a substitute for a person.
+
+**Out of scope (and not hidden behind a flag):**
 
 - Two-account IDOR on a live tenant
 - AI-written fixes reviewed by a person
 - Stripe *logic* (plan upgrades without payment)
 - Live LLM cost-abuse or prompt-injection test cases
 - Hosted continuous scans or an updated attack-pattern feed
-- Auth design, XSS, infra, a pentest
+- Auth design, XSS, CSRF, infra, dependency CVEs beyond typosquat distance, a pentest
+- Schemas that PostgREST does not expose (for example `private`) as "missing RLS"
+- Identifier names such as `SERVICE_ROLE` without key material
+- Tracked `.cursor` / `.claude` files that contain no secret material (info at most)
 
-Those belong in a human review, not a CLI flag.
+**Operational limits:**
+
+- Default mode is offline. `--db`, `--db-env`, proven `--active`, and `--online` are the only network paths.
+- `--online` with no network reports `skipped (network unavailable)`, not a pass.
+- `--fix` never changes git. `--fix-commit` is explicit, prints a notice, and still never pushes or applies SQL.
+- A missing / unreadable `--path` exits `2`. Unreadable files inside a project are skipped (listed with `--verbose`).
+- Symlinked directories are followed only when the real path stays inside the project root; cycles and escapes are skipped.
 
 ## Human review (paid, outside this repo)
 

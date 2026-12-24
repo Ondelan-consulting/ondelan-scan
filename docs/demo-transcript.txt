@@ -15,20 +15,20 @@ Checked: 28  Not checked: 5
 CRITICAL
   [supabase-policy-too-broad] Policy open_read on public.profiles is always true
     evidence: supabase/migrations/001.sql:3
-    Policy "open_read" on public.profiles (roles: anon) uses USING (true). RLS is enabled but too broad: the anon key can still read or write every row.
-    fix: Replace true with a predicate tied to (SELECT auth.uid()) or a tenant membership helper (SECURITY DEFINER SET search_path = public, pg_temp). (suggested, unreviewed)
+    Why it matters: Policy "open_read" on public.profiles (roles: anon) uses USING (true). RLS is enabled but too broad: the anon key can still read or write every row.
+    Copy-paste fix: Replace true with a predicate tied to (SELECT auth.uid()) or a tenant membership helper (SECURITY DEFINER SET search_path = public, pg_temp). (suggested, unreviewed)
 
   [supabase-policy-too-broad] Policy open_write on public.profiles is always true
     evidence: supabase/migrations/001.sql:6
-    Policy "open_write" on public.profiles (roles: public) uses WITH CHECK (true). RLS is enabled but too broad: the anon key can still read or write every row.
-    fix: Replace true with a predicate tied to (SELECT auth.uid()) or a tenant membership helper (SECURITY DEFINER SET search_path = public, pg_temp). (suggested, unreviewed)
+    Why it matters: Policy "open_write" on public.profiles (roles: public) uses WITH CHECK (true). RLS is enabled but too broad: the anon key can still read or write every row.
+    Copy-paste fix: Replace true with a predicate tied to (SELECT auth.uid()) or a tenant membership helper (SECURITY DEFINER SET search_path = public, pg_temp). (suggested, unreviewed)
 
 Not checked:
   - slopsquat-packages:registry: Pass --online to query the npm registry for names that do not exist. Offline typosquat (edit distance) still ran.
   - slopsquat-packages:recency: Does not flag packages only because they were published recently. That needs registry metadata (paid feed / review).
   - s2-inverted-auth-rpc: Static S2 flags authenticated policies with no auth.uid(). Negated/inverted RPC guards and two-account tests are a paid review.
   - active-anon-read: Pass --active --url <origin> --i-own-this plus ownership proof to run this check.
-  - live-db-rls: Pass --db <postgres-url> (read-only) or set DATABASE_URL to run this check.
+  - live-db-rls: Pass --db <postgres-url> (read-only) or --db-env DATABASE_URL to run this check.
 
 Not checked / available in the paid review:
   - Two-account cross-user / IDOR verification (S2, S7)
@@ -38,6 +38,9 @@ Not checked / available in the paid review:
   - Prompt-injection test review (S14 paid)
   - Hosted continuous scans + updated attack-pattern feed (S17 watchlist)
   - Human-signed report
+
+Prompt for Cursor / Lovable / Bolt (copy-paste):
+  You are patching MY repo. Apply only the copy-paste fixes above. Do not push. Do not apply SQL to production. Label every change suggested, unreviewed.
 
 ## Next step
 
@@ -52,4 +55,4 @@ Also available:
 
 Ondelan Conseil (Quebec). These checks are not a guarantee of security.
 
-Wrote ondelan-scan-report.md, ondelan-scan-report.html
+No report files written (--no-write).

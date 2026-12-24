@@ -105,15 +105,20 @@
 npx ondelan-scan --path ./my-app
 npx ondelan-scan --db "$DATABASE_URL"   # read-only
 npx ondelan-scan --list-checks
-npx ondelan-scan --fix                  # local branch; suggested, unreviewed
+npx ondelan-scan --fix                  # print suggested patches; git unchanged
+npx ondelan-scan --fix-commit           # NEW local branch after a notice
+npx ondelan-scan --format json --no-write
 npx ondelan-scan --online               # optional npm registry lookups</code></pre>
-        <p class="muted">Reports: terminal, <code>ondelan-scan-report.md</code>, <code>.html</code>. Add <code>--json</code> if you want machine output. <code>--fix</code> never pushes and never applies SQL to a database. Patches are labelled suggested, unreviewed.</p>
+        <p class="muted">Reports: terminal, <code>ondelan-scan-report.md</code>, <code>.html</code>. <code>--format json|sarif</code> is pipeable (banner on stderr). <code>--fix</code> never changes git, never pushes, and never applies SQL. Patches are labelled suggested, unreviewed.</p>
       </section>
 
       <section id="sample" class="container">
         <p class="eyebrow">03</p>
         <h2>Sample report</h2>
-        <p class="muted">Excerpt from a fixture app (fake keys only). Evidence is a file:line or the exact table and policy.</p>
+        <p class="muted">Excerpt from a fixture app (fake keys only). Evidence is a file:line or the exact table and policy. Reproducible captures: <a href="./demo.svg">terminal</a> · <a href="./report-sample.svg">HTML report</a>.</p>
+        <figure style="margin: 1.25rem 0">
+          <img src="./report-sample.svg" alt="Sample Ondelan Scan HTML report with two critical RLS findings" width="720" height="460" />
+        </figure>
         <div class="report" style="margin-top: 1.25rem">
           <div class="report-bar"><strong>ONLY SCAN PROJECTS YOU OWN.</strong> Findings: 2 critical · path ./fixture</div>
           <article class="finding">

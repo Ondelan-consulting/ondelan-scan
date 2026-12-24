@@ -21,8 +21,9 @@ ondelan-scan-patches/
 # Packed tarballs
 *.tgz
 
-# Generated copy of repo skills/ and license files for npm pack
+# Generated copy of repo skills/, schema, and license files for npm pack
 packages/cli/skills/
+packages/cli/schema/
 packages/cli/LICENSE
 packages/cli/NOTICE
 
