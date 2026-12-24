@@ -4,7 +4,7 @@
 export { runScan } from "./engine.js";
 export { loadChecks, formatCheckList } from "./checks/loader.js";
 export { parseArgs } from "./parse-args.js";
-export { runCli } from "./cli.js";
+export { runCli } from "./run-cli.js";
 export { exitCodeFor, parseFailOn, DEFAULT_FAIL_ON } from "./exit-code.js";
 export { REPORT_SCHEMA_ID } from "./reporters/json.js";
 export { renderSarif } from "./reporters/sarif.js";

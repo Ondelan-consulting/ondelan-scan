@@ -3,9 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { runCli } from "../src/cli.js";
+import { runCli } from "../src/run-cli.js";
 import { exitCodeFor } from "../src/exit-code.js";
-import { handleMcp } from "../src/mcp.js";
+import { handleMcp } from "../src/mcp-rpc.js";
 import { parseArgs } from "../src/parse-args.js";
 import { REPORT_SCHEMA_ID } from "../src/reporters/json.js";
 import { renderSarif } from "../src/reporters/sarif.js";
@@ -50,6 +50,14 @@ function fakeReport(severities: ScanReport["findings"][number]["severity"][]): S
     skipped: [],
   };
 }
+
+describe("M6 npm bin always runs", () => {
+  it("cli.ts invokes runCli without an isDirectRun guard (npm .bin shims are not named cli.js)", () => {
+    const src = readFileSync(join(here, "../src/cli.ts"), "utf8");
+    expect(src).toContain("runCli(process.argv.slice(2))");
+    expect(src).not.toContain("isDirectRun");
+  });
+});
 
 describe("M6 --fail-on", () => {
   it("exits 1 at default high when critical findings exist, 0 for --fail-on none", () => {
