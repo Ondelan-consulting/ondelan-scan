@@ -2,8 +2,8 @@ import { defineConfig } from "vite";
 import { resolve } from "node:path";
 
 export default defineConfig({
-  // Relative URLs so the site works at /ondelan-scan/ on github.io and at the
-  // root of scan.ondelan.com after the custom domain is attached.
+  // Relative URLs so the static build is self-contained. GitHub Pages deploys
+  // `.github/pages-stub/` instead; the brochure is https://ondelan.com/scan/.
   base: "./",
   build: {
     rollupOptions: {

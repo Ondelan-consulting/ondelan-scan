@@ -55,6 +55,8 @@ export interface CreatedTable {
   name: string;
   evidence: string;
   file: IndexedFile;
+  /** Lowercased column names from CREATE TABLE, when parseable. */
+  columns: string[];
 }
 
 export interface ParsedPolicy {
@@ -213,6 +215,61 @@ interface FileAst {
 
 const cache = new WeakMap<IndexedFile[], FileAst[]>();
 
+const TABLE_CONSTRAINT = /^(constraint|check|unique|primary|foreign|exclude|like)$/i;
+
+function columnNamesFromCreate(create: { tableElts?: unknown[] }): string[] {
+  const cols: string[] = [];
+  for (const elt of create.tableElts ?? []) {
+    const def = (elt as { ColumnDef?: { colname?: string } }).ColumnDef;
+    if (def?.colname) cols.push(def.colname.toLowerCase());
+  }
+  return cols;
+}
+
+function parseColumnList(body: string): string[] {
+  const cols: string[] = [];
+  let depth = 0;
+  let start = 0;
+  let inS = false;
+  let inD = false;
+  for (let i = 0; i <= body.length; i++) {
+    const c = i < body.length ? body[i] : undefined;
+    if (inS) {
+      if (c === "'" && body[i + 1] === "'") {
+        i += 1;
+        continue;
+      }
+      if (c === "'") inS = false;
+      continue;
+    }
+    if (inD) {
+      if (c === '"' && body[i + 1] === '"') {
+        i += 1;
+        continue;
+      }
+      if (c === '"') inD = false;
+      continue;
+    }
+    if (c === "'") {
+      inS = true;
+      continue;
+    }
+    if (c === '"') {
+      inD = true;
+      continue;
+    }
+    if (c === "(") depth += 1;
+    else if (c === ")") depth -= 1;
+    if ((c === "," && depth === 0) || i === body.length) {
+      const part = body.slice(start, i).trim();
+      start = i + 1;
+      const ident = /^"?([a-zA-Z_][\w]*)"?/.exec(part)?.[1];
+      if (ident && !TABLE_CONSTRAINT.test(ident)) cols.push(ident.toLowerCase());
+    }
+  }
+  return cols;
+}
+
 function parseFileWithPg(file: IndexedFile): FileAst | undefined {
   if (!pgq) return undefined;
   try {
@@ -221,11 +278,16 @@ function parseFileWithPg(file: IndexedFile): FileAst | undefined {
     for (const wrap of result.stmts ?? []) {
       const stmt = wrap.stmt ?? {};
       const loc = typeof wrap.stmt_location === "number" ? wrap.stmt_location : 0;
-      const create = stmt.CreateStmt as { relation?: Record<string, unknown> } | undefined;
+      const create = stmt.CreateStmt as { relation?: Record<string, unknown>; tableElts?: unknown[] } | undefined;
       if (create?.relation) {
         const t = rangeVar(create.relation);
         if (t) {
-          ast.tables.push({ ...t, evidence: evidenceOf(file, loc), file });
+          ast.tables.push({
+            ...t,
+            evidence: evidenceOf(file, loc),
+            file,
+            columns: columnNamesFromCreate(create),
+          });
         }
       }
       const alter = stmt.AlterTableStmt as { relation?: Record<string, unknown>; cmds?: unknown[] } | undefined;
@@ -325,7 +387,9 @@ function fallbackParse(file: IndexedFile): FileAst {
     const schema = (m[2] ?? "public").replace(/"/g, "").toLowerCase();
     const name = (m[4] ?? "").replace(/"/g, "").toLowerCase();
     if (!name) continue;
-    ast.tables.push({ schema, name, evidence: evidenceOf(file, m.index), file });
+    const after = skipWs(sql, m.index + m[0].length);
+    const columns = sql[after] === "(" ? parseColumnList(extractBalanced(sql, after)) : [];
+    ast.tables.push({ schema, name, evidence: evidenceOf(file, m.index), file, columns });
   }
 
   const enableRe =

@@ -6,6 +6,7 @@ import { readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadYamlChecks } from "../yaml-rules/load.js";
+import { rememberCheckMeta } from "./registry.js";
 import type { Check } from "./types.js";
 
 function isCheck(value: unknown): value is Check {
@@ -54,6 +55,7 @@ export async function loadChecks(): Promise<Check[]> {
     for (const check of flattenExport(imported)) {
       if (seen.has(check.meta.id)) continue;
       seen.add(check.meta.id);
+      rememberCheckMeta(check.meta);
       checks.push(check);
     }
   }
@@ -61,6 +63,7 @@ export async function loadChecks(): Promise<Check[]> {
   for (const check of loadYamlChecks()) {
     if (seen.has(check.meta.id)) continue;
     seen.add(check.meta.id);
+    rememberCheckMeta(check.meta);
     checks.push(check);
   }
 

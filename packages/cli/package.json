@@ -46,14 +46,14 @@
     "webhook"
   ],
   "author": "Ondelan Conseil <hello@ondelan.com> (https://ondelan.com)",
-  "homepage": "https://scan.ondelan.com",
+  "homepage": "https://ondelan.com/scan/",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jrking365/ondelan-scan.git",
+    "url": "git+https://github.com/Ondelan-consulting/ondelan-scan.git",
     "directory": "packages/cli"
   },
   "bugs": {
-    "url": "https://github.com/jrking365/ondelan-scan/issues"
+    "url": "https://github.com/Ondelan-consulting/ondelan-scan/issues"
   },
   "dependencies": {
     "libpg-query": "18.3.0",
@@ -63,6 +63,7 @@
     "@eslint/js": "9.39.2",
     "@types/node": "22.10.2",
     "@types/pg": "8.11.10",
+    "ajv": "8.20.0",
     "eslint": "9.39.2",
     "typescript": "5.7.2",
     "typescript-eslint": "8.77.0",

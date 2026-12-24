@@ -1,8 +1,11 @@
 # Ondelan Scan
 
+[![CI](https://github.com/Ondelan-consulting/ondelan-scan/actions/workflows/ci.yml/badge.svg)](https://github.com/Ondelan-consulting/ondelan-scan/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Ondelan-consulting/ondelan-scan/badge)](https://scorecard.dev/viewer/?uri=github.com/Ondelan-consulting/ondelan-scan)
+
 Free, public, local security scanner for vibe-coded apps (Lovable, Bolt, Cursor, Replit) built on **Supabase + Stripe + an LLM API**.
 
-By [Ondelan Conseil](https://ondelan.com) (Quebec). Apache-2.0. **No license key. No paid tier inside the tool.** Findings are never paywalled.
+By [Ondelan Conseil](https://ondelan.com) (Quebec). Apache-2.0. **No license key. No paid tier inside the tool.** Findings are never paywalled. Brochure: [https://ondelan.com/scan/](https://ondelan.com/scan/).
 
 **Only scan projects you own.**
 
@@ -18,8 +21,23 @@ npx ondelan-scan --path ./your-app --no-write
 
 That prints a terminal report and exits `1` if any **critical** or **high** finding exists (`--fail-on high` is the default). `--no-write` keeps the working tree clean.
 
+Until this package is on npm, run from source or via GitHub (the `npx ondelan-scan` name is the published CLI):
+
 ```bash
-npx ondelan-scan --path ./your-app                  # also writes .md + .html
+git clone https://github.com/Ondelan-consulting/ondelan-scan
+cd ondelan-scan
+npm install
+npx ondelan-scan --path ./your-app --no-write
+```
+
+```bash
+npx --yes github:Ondelan-consulting/ondelan-scan --path ./your-app --no-write
+```
+
+(`npx github:` installs this monorepo, runs `prepare` to build `packages/cli`, and uses the root `bin`.)
+
+```bash
+npx ondelan-scan --path ./your-app                  # writes reports into ./your-app/.ondelan/
 npx ondelan-scan --format json --no-write | jq .summary
 npx ondelan-scan --format sarif --no-write > ondelan-scan.sarif
 npx ondelan-scan --list-checks
@@ -28,7 +46,7 @@ npx ondelan-scan --list-checks
 CI:
 
 ```yaml
-- uses: jrking365/ondelan-scan@main
+- uses: Ondelan-consulting/ondelan-scan@v0
   with:
     path: .
     fail-on: high
@@ -59,7 +77,7 @@ CRITICAL
     RLS is enabled but too broad: the anon key can still read or write every row.
 
 Get a human-signed AI Security Review in 48h, with fixes, $149 USD
-https://buy.stripe.com/9B614m3410SL8SB1xwfw405
+https://ondelan.com/security-review/
 ```
 
 A test runs this fixture and asserts the README listing count matches a real scan.
@@ -103,7 +121,7 @@ Pre-commit: see [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml). MCP: `npx on
 
 ## Reports
 
-Default writes `ondelan-scan-report.md` and `.html` (add `--json` for a JSON file). `--format json|sarif|md|html` prints that format on **stdout**; the banner stays on stderr so pipes work. `--no-write` skips files.
+Default writes `ondelan-scan-report.md` and `.html` into `<scanned project>/.ondelan/` (add `--json` for a JSON file). `--html` / `--md` override those paths. `--format json|sarif|md|html` prints that format on **stdout**; the banner stays on stderr so pipes work. `--no-write` skips files. The scanner prints the exact paths and a hint to add `.ondelan/` to `.gitignore`; it never edits `.gitignore`.
 
 Every finding has severity, evidence (`file:line` or table/policy), why it matters, and a copy-paste fix. Secrets are redacted to a **vendor prefix plus the last 4 characters** (`sk_test_…0000`). The report lists what was **not** checked, including paid human work that is not in this repo.
 
@@ -135,7 +153,7 @@ These checks are a static (plus optional read-only DB / owned HTTP) pass over a 
 
 ## Human review (paid, outside this repo)
 
-- **Get a human-signed AI Security Review in 48h, with fixes, $149 USD**: https://buy.stripe.com/9B614m3410SL8SB1xwfw405
+- **Get a human-signed AI Security Review in 48h, with fixes, $149 USD**: https://ondelan.com/security-review/
 - $29 Supabase/Stripe/LLM Security Kit: https://buy.stripe.com/fZu00ifQN6d5c4Ngsqfw403
 - $499 48-hour audit: https://buy.stripe.com/7sY28q8olcBtgl3gsqfw401
 

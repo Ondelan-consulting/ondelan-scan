@@ -22,13 +22,15 @@ export const markdownReporter: Reporter = {
     lines.push("");
     lines.push("## Summary");
     lines.push("");
+    const suppressedN = report.suppressed?.length ?? 0;
     lines.push(
-      `| Total | Critical | High | Medium | Low |`,
+      `| Total | Critical | High | Medium | Low | Suppressed |`,
     );
-    lines.push(`| --- | --- | --- | --- | --- |`);
+    lines.push(`| --- | --- | --- | --- | --- | --- |`);
     lines.push(
-      `| ${report.summary.total} | ${report.summary.critical} | ${report.summary.high} | ${report.summary.medium} | ${report.summary.low} |`,
+      `| ${report.summary.total} | ${report.summary.critical} | ${report.summary.high} | ${report.summary.medium} | ${report.summary.low} | ${suppressedN} |`,
     );
+    if (suppressedN) lines.push("", `${suppressedN} suppressed`);
     lines.push("");
 
     if (report.findings.length === 0) {

@@ -7,7 +7,7 @@ Please read [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md). Vulnerability reports go
 ## Setup
 
 ```bash
-git clone https://github.com/jrking365/ondelan-scan.git
+git clone https://github.com/Ondelan-consulting/ondelan-scan.git
 cd ondelan-scan
 npm install
 npm test

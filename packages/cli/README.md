@@ -44,11 +44,12 @@ YAML rules live in the repo `skills/` folder. Agent Skills (Cursor/Claude) are i
 npx ondelan-scan --path .
 npx ondelan-scan --db "$DATABASE_URL"     # optional, SET default_transaction_read_only = on
 npx ondelan-scan --json --out ./reports
-npx ondelan-scan --fix                    # new local git branch; suggested, unreviewed
+npx ondelan-scan --fix                    # print suggested, unreviewed patches (git unchanged)
+npx ondelan-scan --fix-commit             # NEW local git branch after a printed notice
 npx ondelan-scan --online                 # optional npm registry lookups
 ```
 
-`--fix` writes deterministic templates labelled **suggested, unreviewed**. It never pushes and never applies SQL.
+`--fix` **prints** deterministic templates labelled **suggested, unreviewed**. It does not change git. `--fix-commit` writes them on a new local branch. Neither flag pushes or applies SQL.
 
 Optional active probes (GET/HEAD only, your origin only):
 
@@ -61,13 +62,13 @@ npx ondelan-scan --active --url https://YOUR_PROJECT.supabase.co --i-own-this --
 
 ## Reports
 
-Writes `ondelan-scan-report.md` and `.html` (and `.json` with `--json`). Secrets and connection strings are redacted to the first 6 characters. Every report lists what was **not** checked, including paid human work that is not in this package.
+Default writes `ondelan-scan-report.md` and `.html` into `<project>/.ondelan/` (and `.json` with `--json`). `--html` / `--md` override those paths. `--no-write` skips files. Secrets and connection strings are redacted to a vendor prefix plus the last 4 characters. Every report lists what was **not** checked, including paid human work that is not in this package.
 
 ## Human review
 
 The scanner is a lead magnet, not a product tier. Two-account IDOR, Jean-reviewed fixes, Stripe logic / LLM cost-abuse / prompt-injection test review, hosted scans, and signed reports are **not** in this package.
 
-- **Get a human-signed AI Security Review in 48h, with fixes, $149 USD**: https://buy.stripe.com/9B614m3410SL8SB1xwfw405
+- **Get a human-signed AI Security Review in 48h, with fixes, $149 USD**: https://ondelan.com/security-review/
 - $29 Supabase/Stripe/LLM Security Kit: https://buy.stripe.com/fZu00ifQN6d5c4Ngsqfw403
 - $499 48-hour audit: https://buy.stripe.com/7sY28q8olcBtgl3gsqfw401
 

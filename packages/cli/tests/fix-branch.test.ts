@@ -24,17 +24,27 @@ describe("--fix local branch", () => {
     const result = applyFixesLocalBranch(dir, [
       ...stripeWebhookFix(),
       ...llmBudgetFix(),
-      ...rlsHardeningFix([
-        {
-          checkId: "supabase-migration-rls",
-          title: "Table public.profiles is created without RLS",
-          severity: "critical",
-          category: "rls-leaks",
-          evidence: "supabase/migrations/001.sql:1",
-          message: "missing RLS",
-          fix: "enable RLS",
-        },
-      ]),
+      ...rlsHardeningFix(
+        [
+          {
+            checkId: "supabase-migration-rls",
+            title: "Table public.profiles is created without RLS",
+            severity: "critical",
+            category: "rls-leaks",
+            evidence: "supabase/migrations/001.sql:1",
+            message: "missing RLS",
+            fix: "enable RLS",
+          },
+        ],
+        [
+          {
+            absPath: join(dir, "supabase/migrations/001.sql"),
+            relPath: "supabase/migrations/001.sql",
+            kind: "migration",
+            content: "CREATE TABLE public.profiles (id uuid PRIMARY KEY, user_id uuid);\n",
+          },
+        ],
+      ),
     ]);
     expect(result.branch.startsWith("ondelan-scan-fix/")).toBe(true);
     expect(result.branch).not.toBe(before);

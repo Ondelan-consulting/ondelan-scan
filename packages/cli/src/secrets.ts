@@ -81,6 +81,26 @@ export function jwtRole(token: string): string {
   return String(decodeJwtPayload(token)?.role ?? "");
 }
 
+/** JWT roles that are designed to be public. Never treat these as secrets. */
+const PUBLISHABLE_ROLES = new Set(["anon", "authenticated"]);
+
+/** JWT roles that are key material. */
+const SECRET_ROLES = new Set(["service_role", "supabase_admin"]);
+
+export function isSupabasePublishableJwt(token: string): boolean {
+  return PUBLISHABLE_ROLES.has(jwtRole(token));
+}
+
+export function isSupabaseSecretJwt(token: string): boolean {
+  return SECRET_ROLES.has(jwtRole(token));
+}
+
+export function isSupabaseSecretKey(value: string): boolean {
+  if (/^sb_secret_/.test(value)) return true;
+  if (/^eyJ/.test(value)) return isSupabaseSecretJwt(value);
+  return false;
+}
+
 export function matchSecrets(content: string): SecretHit[] {
   const hits: SecretHit[] = [];
   for (const spec of SECRET_SPECS) {
@@ -92,8 +112,11 @@ export function matchSecrets(content: string): SecretHit[] {
         continue;
       }
       if (spec.id === "jwt") {
-        const role = jwtRole(value);
-        if (role === "anon" || role === "authenticated") continue;
+        // Anon / publishable JWTs are public by design. Flag only service_role key material.
+        if (!isSupabaseSecretJwt(value)) continue;
+      }
+      if (spec.id === "supabase-publishable-secret" && /^sb_publishable_/.test(value)) {
+        continue;
       }
       hits.push({ id: spec.id, title: spec.title, value, index: m.index });
     }

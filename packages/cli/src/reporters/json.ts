@@ -4,7 +4,7 @@
 import type { Reporter, ScanReport } from "./types.js";
 import { CTA } from "../cta.js";
 
-export const REPORT_SCHEMA_ID = "https://scan.ondelan.com/schema/ondelan-scan-report.schema.json";
+export const REPORT_SCHEMA_ID = "https://ondelan.com/scan/schema/ondelan-scan-report.schema.json";
 
 export const jsonReporter: Reporter = {
   id: "json",

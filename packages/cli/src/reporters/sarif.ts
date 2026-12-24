@@ -1,11 +1,14 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
+import { pathToFileURL } from "node:url";
 import type { Severity } from "../checks/types.js";
-import { evidenceLine, evidencePath } from "../ignore.js";
-import type { Reporter, ScanReport } from "./types.js";
+import { checkMeta } from "../checks/registry.js";
+import { evidenceLocation } from "../ignore.js";
+import type { Reporter, ScanReport, SuppressedFinding } from "./types.js";
 
-const SARIF_SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json";
+const SARIF_SCHEMA = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/schemas/sarif-schema-2.1.0.json";
+const SRCROOT = "%SRCROOT%";
 
 function sarifLevel(sev: Severity): "error" | "warning" | "note" {
   if (sev === "critical" || sev === "high") return "error";
@@ -13,49 +16,108 @@ function sarifLevel(sev: Severity): "error" | "warning" | "note" {
   return "note";
 }
 
-export function renderSarif(report: ScanReport): string {
-  const rules = new Map<string, { id: string; name: string; shortDescription: { text: string } }>();
-  for (const f of report.findings) {
-    if (rules.has(f.checkId)) continue;
-    rules.set(f.checkId, {
-      id: f.checkId,
-      name: f.checkId,
-      shortDescription: { text: f.title },
-    });
-  }
+function fileUri(absPath: string): string {
+  const u = pathToFileURL(absPath);
+  const href = u.href;
+  return href.endsWith("/") ? href : `${href}/`;
+}
 
-  const results = report.findings.map((f) => {
-    const uri = evidencePath(f.evidence).replace(/\\/g, "/");
-    const line = evidenceLine(f.evidence);
-    const loc = uri
-      ? [
-          {
-            physicalLocation: {
-              artifactLocation: { uri },
-              ...(line ? { region: { startLine: line } } : {}),
-            },
-          },
-        ]
-      : [];
-    return {
-      ruleId: f.checkId,
-      level: sarifLevel(f.severity),
-      message: { text: `${f.title}. ${f.message}` },
-      locations: loc,
-    };
-  });
+function locationsFor(evidence: string) {
+  const loc = evidenceLocation(evidence);
+  if (loc.kind === "file") {
+    return [
+      {
+        physicalLocation: {
+          artifactLocation: { uri: loc.uri, uriBaseId: SRCROOT },
+          ...(loc.startLine ? { region: { startLine: loc.startLine } } : {}),
+        },
+      },
+    ];
+  }
+  return [
+    {
+      logicalLocations: [
+        {
+          name: loc.name.slice(0, 256),
+          fullyQualifiedName: loc.name,
+          kind: loc.logicalKind,
+        },
+      ],
+    },
+  ];
+}
+
+function ruleDescriptor(id: string) {
+  const meta = checkMeta(id);
+  const title = meta?.title ?? id;
+  const description = meta?.description ?? title;
+  return {
+    id,
+    name: id,
+    shortDescription: { text: title },
+    fullDescription: { text: description },
+    helpUri: meta?.references?.[0]?.url ?? "https://ondelan.com/scan/",
+  };
+}
+
+function resultFromFinding(
+  checkId: string,
+  severity: Severity,
+  title: string,
+  message: string,
+  evidence: string,
+  suppression?: { reason: string },
+) {
+  const result: Record<string, unknown> = {
+    ruleId: checkId,
+    level: sarifLevel(severity),
+    message: { text: `${title}. ${message}` },
+    locations: locationsFor(evidence),
+  };
+  if (suppression) {
+    result.suppressions = [{ kind: "inSource", justification: suppression.reason }];
+  }
+  return result;
+}
+
+export function renderSarif(report: ScanReport): string {
+  const ruleIds = new Set<string>();
+  for (const f of report.findings) ruleIds.add(f.checkId);
+  for (const s of report.suppressed ?? []) ruleIds.add(s.checkId);
+
+  const results = [
+    ...report.findings.map((f) =>
+      resultFromFinding(f.checkId, f.severity, f.title, f.message, f.evidence),
+    ),
+    ...(report.suppressed ?? []).map((s: SuppressedFinding) =>
+      resultFromFinding(
+        s.checkId,
+        "low",
+        s.checkId,
+        s.reason,
+        s.evidence,
+        { reason: s.reason },
+      ),
+    ),
+  ];
 
   const doc = {
     $schema: SARIF_SCHEMA,
     version: "2.1.0",
     runs: [
       {
+        originalUriBaseIds: {
+          [SRCROOT]: {
+            uri: fileUri(report.target.path),
+            description: { text: "Scanned project root" },
+          },
+        },
         tool: {
           driver: {
             name: report.tool.name,
             version: report.tool.version,
-            informationUri: "https://scan.ondelan.com",
-            rules: [...rules.values()],
+            informationUri: "https://ondelan.com/scan/",
+            rules: [...ruleIds].map(ruleDescriptor),
           },
         },
         results,

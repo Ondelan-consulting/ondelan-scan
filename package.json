@@ -11,7 +11,12 @@
   "engines": {
     "node": ">=20"
   },
+  "bin": {
+    "ondelan-scan": "./bin/ondelan-scan.mjs",
+    "ondelan-scan-mcp": "./bin/ondelan-scan-mcp.mjs"
+  },
   "scripts": {
+    "prepare": "npm run build -w ondelan-scan",
     "lint": "npm run lint -w ondelan-scan && npm run lint -w @ondelan/scan-web",
     "typecheck": "npm run typecheck -w ondelan-scan && npm run typecheck -w @ondelan/scan-web",
     "test": "npm test -w ondelan-scan",
@@ -21,11 +26,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/jrking365/ondelan-scan.git"
+    "url": "https://github.com/Ondelan-consulting/ondelan-scan.git"
   },
   "bugs": {
-    "url": "https://github.com/jrking365/ondelan-scan/issues"
+    "url": "https://github.com/Ondelan-consulting/ondelan-scan/issues"
   },
-  "homepage": "https://scan.ondelan.com",
+  "homepage": "https://ondelan.com/scan/",
   "author": "Ondelan Conseil <hello@ondelan.com> (https://ondelan.com)"
 }

@@ -9,7 +9,7 @@
       name="description"
       content="Free, local scanner for apps built with Lovable, Bolt, Cursor, or Replit on Supabase, Stripe, and an LLM API. Run npx ondelan-scan on a project you own. By Ondelan Conseil."
     />
-    <link rel="canonical" href="https://scan.ondelan.com/" />
+    <link rel="canonical" href="https://ondelan.com/scan/" />
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -108,7 +108,10 @@ npx ondelan-scan --list-checks
 npx ondelan-scan --fix                  # print suggested patches; git unchanged
 npx ondelan-scan --fix-commit           # NEW local branch after a notice
 npx ondelan-scan --format json --no-write
-npx ondelan-scan --online               # optional npm registry lookups</code></pre>
+npx ondelan-scan --online               # optional npm registry lookups
+
+# GitHub Action (builds from the action checkout; no npm publish required)
+# - uses: Ondelan-consulting/ondelan-scan@v0</code></pre>
         <p class="muted">Reports: terminal, <code>ondelan-scan-report.md</code>, <code>.html</code>. <code>--format json|sarif</code> is pipeable (banner on stderr). <code>--fix</code> never changes git, never pushes, and never applies SQL. Patches are labelled suggested, unreviewed.</p>
       </section>
 
@@ -175,7 +178,7 @@ npx ondelan-scan --online               # optional npm registry lookups</code></
           <h2>Get a human-signed AI Security Review in 48h, with fixes, $149 USD</h2>
           <p class="muted">Ondelan Scan is free. It is a lead magnet for paid review, not a license key and not a paid tier inside the tool.</p>
           <div class="actions">
-            <a class="button gold" href="https://buy.stripe.com/9B614m3410SL8SB1xwfw405">Start the $149 review</a>
+            <a class="button gold" href="https://ondelan.com/security-review/">Start the $149 review</a>
             <a class="quiet" href="https://buy.stripe.com/fZu00ifQN6d5c4Ngsqfw403">$29 Supabase/Stripe/LLM Security Kit</a>
             <a class="quiet" href="https://buy.stripe.com/7sY28q8olcBtgl3gsqfw401">$499 48-hour audit</a>
           </div>
@@ -192,7 +195,7 @@ npx ondelan-scan --online               # optional npm registry lookups</code></
       <nav>
         <a href="./terms.html">Terms</a>
         <a href="./privacy.html">Privacy</a>
-        <a href="https://github.com/jrking365/ondelan-scan">GitHub</a>
+        <a href="https://github.com/Ondelan-consulting/ondelan-scan">GitHub</a>
       </nav>
     </footer>
     <script type="module" src="./src/main.ts"></script>

@@ -54,13 +54,18 @@ const check: Check = {
 
     const hasEnvFile = ctx.files.some((f) => f.kind === "env" || /(^|\/)\.env(\.|$)/.test(f.relPath.replace(/\\/g, "/")));
 
-    if (hasEnvFile && !ignoresEnv) {
+    const envHasSecrets = ctx.files.some(
+      (f) =>
+        (f.kind === "env" || /(^|\/)\.env(\.|$)/.test(f.relPath.replace(/\\/g, "/"))) &&
+        matchSecrets(f.content).length > 0,
+    );
+    if (hasEnvFile && !ignoresEnv && envHasSecrets) {
       findings.push(
         finding(check.meta, {
           ruleId: "gitignore-env",
           severity: "medium",
           title: ".env is not listed in .gitignore",
-          evidence: gitignore ? `${gitignore.relPath}:1` : ".gitignore (missing)",
+          evidence: gitignore ? `${gitignore.relPath.replace(/\\/g, "/")}:1` : ".",
           message: "Without ignoring .env, the next commit is likely to publish secrets. S5: if this key was also pasted into a builder chat, rotate it.",
           fix: "Add .env, .env.*, .claude/settings.local.json, and .cursor/*.local.* to .gitignore. Suggested, unreviewed.",
         }),

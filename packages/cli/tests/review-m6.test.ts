@@ -44,10 +44,11 @@ function fakeReport(severities: ScanReport["findings"][number]["severity"][]): S
     })),
     checked: ["example"],
     notChecked: [],
-    paidReview: [],
-    summary: { critical: 0, high: 0, medium: 0, low: 0, total: severities.length },
-    notes: [],
-    skipped: [],
+      paidReview: [],
+      summary: { critical: 0, high: 0, medium: 0, low: 0, total: severities.length },
+      notes: [],
+      skipped: [],
+      suppressed: [],
   };
 }
 
@@ -106,7 +107,8 @@ describe("M6 --format json|sarif is pipeable", () => {
       runs: { results: { ruleId: string }[]; tool: { driver: { name: string } } }[];
     };
     expect(doc.version).toBe("2.1.0");
-    expect(doc.$schema).toContain("sarif-2.1.0");
+    expect(doc.$schema).toMatch(/sarif/i);
+    expect(doc.$schema).toMatch(/2\.1\.0/);
     expect(doc.runs[0]?.tool.driver.name).toBe("ondelan-scan");
     expect(doc.runs[0]?.results.some((r) => r.ruleId === "secrets-client-exposure")).toBe(true);
   });
@@ -198,7 +200,7 @@ describe("M6 JSON schema, Action, pre-commit, MCP", () => {
     expect(yml).toContain("--no-write");
     expect(yml).toContain("--format");
     expect(yml).toContain("--fail-on");
-    const runBlock = yml.split("run: |")[1] ?? "";
+    const runBlock = yml.split("run: |")[1]?.split("\n    - name:")[0] ?? "";
     expect(runBlock).toContain("$ONDELAN_PATH");
     expect(runBlock).not.toMatch(/\$\{\{\s*inputs\./);
   });

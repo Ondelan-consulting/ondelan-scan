@@ -43,19 +43,34 @@ runs:
         ONDELAN_NO_WRITE: ${{ inputs.no-write }}
       run: |
         set -euo pipefail
-        ARGS=(--path "$ONDELAN_PATH" --format "$ONDELAN_FORMAT" --fail-on "$ONDELAN_FAIL_ON")
+        ACTION_ROOT="$GITHUB_ACTION_PATH"
+        cd "$ACTION_ROOT"
+        npm ci
+        npm run build -w ondelan-scan
+        SCAN_PATH="$ONDELAN_PATH"
+        if [[ "$SCAN_PATH" != /* ]]; then
+          SCAN_PATH="${GITHUB_WORKSPACE}/${SCAN_PATH}"
+        fi
+        ARGS=(--path "$SCAN_PATH" --format "$ONDELAN_FORMAT" --fail-on "$ONDELAN_FAIL_ON")
         if [ "$ONDELAN_NO_WRITE" = "true" ]; then
           ARGS+=(--no-write)
         fi
+        STDOUT_FILE="${RUNNER_TEMP:-/tmp}/ondelan-stdout.txt"
         set +e
-        if [ -x "$GITHUB_WORKSPACE/node_modules/.bin/ondelan-scan" ]; then
-          "$GITHUB_WORKSPACE/node_modules/.bin/ondelan-scan" "${ARGS[@]}"
-        elif [ -f "$GITHUB_ACTION_PATH/packages/cli/dist/cli.js" ]; then
-          node "$GITHUB_ACTION_PATH/packages/cli/dist/cli.js" "${ARGS[@]}"
-        else
-          npx --yes ondelan-scan "${ARGS[@]}"
-        fi
+        node "$ACTION_ROOT/packages/cli/dist/cli.js" "${ARGS[@]}" >"$STDOUT_FILE"
         CODE=$?
         set -e
+        cat "$STDOUT_FILE"
+        if [ "$ONDELAN_FORMAT" = "sarif" ]; then
+          cp "$STDOUT_FILE" "${RUNNER_TEMP:-/tmp}/ondelan-scan.sarif"
+        fi
         echo "exit-code=$CODE" >> "$GITHUB_OUTPUT"
+        echo "sarif-file=${RUNNER_TEMP:-/tmp}/ondelan-scan.sarif" >> "$GITHUB_OUTPUT"
         exit "$CODE"
+
+    - name: Upload SARIF
+      if: ${{ always() && inputs.format == 'sarif' }}
+      continue-on-error: true
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      with:
+        sarif_file: ${{ runner.temp }}/ondelan-scan.sarif

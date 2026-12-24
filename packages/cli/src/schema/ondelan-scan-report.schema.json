@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://scan.ondelan.com/schema/ondelan-scan-report.schema.json",
+  "$id": "https://ondelan.com/scan/schema/ondelan-scan-report.schema.json",
   "title": "Ondelan Scan report",
   "type": "object",
   "additionalProperties": true,
@@ -63,6 +63,19 @@
         "medium": { "type": "integer" },
         "low": { "type": "integer" },
         "total": { "type": "integer" }
+      }
+    },
+    "suppressed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["checkId", "location", "evidence", "reason"],
+        "properties": {
+          "checkId": { "type": "string" },
+          "location": { "type": "string" },
+          "evidence": { "type": "string" },
+          "reason": { "type": "string" }
+        }
       }
     },
     "notes": { "type": "array", "items": { "type": "string" } },

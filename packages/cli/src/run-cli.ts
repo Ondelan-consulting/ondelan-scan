@@ -69,9 +69,15 @@ export async function runCli(argv: string[], io: CliIo = process): Promise<numbe
     const result = await runScan(opts);
     io.stdout.write(result.stdout.endsWith("\n") ? result.stdout : `${result.stdout}\n`);
     if (result.filesWritten.length) {
-      io.stderr.write(
-        `\nWrote ${result.filesWritten.map((f) => f.split(/[/\\]/).pop()).join(", ")}${result.fixBranch ? `\nLocal fix branch: ${result.fixBranch} (not pushed)` : ""}\n`,
-      );
+      io.stderr.write(`\nWrote:\n${result.filesWritten.map((f) => `  ${f}`).join("\n")}\n`);
+      if (result.filesWritten.some((f) => f.replace(/\\/g, "/").includes("/.ondelan/"))) {
+        io.stderr.write(
+          "Add .ondelan/ to .gitignore to keep reports out of git. The scanner does not edit .gitignore.\n",
+        );
+      }
+      if (result.fixBranch) {
+        io.stderr.write(`Local fix branch: ${result.fixBranch} (not pushed)\n`);
+      }
     } else if (opts.noWrite) {
       io.stderr.write("\nNo report files written (--no-write).\n");
     } else if (MACHINE.has(opts.format)) {

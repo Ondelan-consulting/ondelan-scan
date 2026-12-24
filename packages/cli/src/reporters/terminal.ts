@@ -16,8 +16,9 @@ export const terminalReporter: Reporter = {
   render(report: ScanReport): string {
     const tty = Boolean(process.stdout.isTTY);
     const lines: string[] = [];
+    const suppressedN = report.suppressed?.length ?? 0;
     lines.push(
-      `Findings: ${report.summary.total}  (critical ${report.summary.critical}, high ${report.summary.high}, medium ${report.summary.medium}, low ${report.summary.low})`,
+      `Findings: ${report.summary.total}  (critical ${report.summary.critical}, high ${report.summary.high}, medium ${report.summary.medium}, low ${report.summary.low})${suppressedN ? `  ${suppressedN} suppressed` : ""}`,
     );
     lines.push(`Checked: ${report.checked.length}  Not checked: ${report.notChecked.length}`);
     if (report.skipped?.length) {
