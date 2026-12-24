@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 export interface CliOptions {
   help: boolean;
   version: boolean;
@@ -147,6 +150,6 @@ Options:
 Hard rules:
   Only scan projects you own.
   No telemetry. No network except --db, proven-owned --active, and --online registry GETs.
-  Secrets and connection strings are redacted to the first 6 characters.
+  Secrets and connection strings are redacted to a prefix plus the last 4 characters.
 `;
 }

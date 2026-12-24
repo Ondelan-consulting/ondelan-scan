@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import type { Reporter } from "./types.js";
 import { htmlReporter } from "./html.js";
 import { jsonReporter } from "./json.js";

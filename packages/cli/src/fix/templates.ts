@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import type { PatchFile } from "../checks/types.js";
 
 export function stripeWebhookFix(): PatchFile[] {

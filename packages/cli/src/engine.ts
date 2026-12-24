@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { ActiveTarget, Check, DbQuery, Finding, PatchFile } from "./checks/types.js";
@@ -12,7 +15,7 @@ import { summarize } from "./reporters/types.js";
 import { indexProject } from "./walk.js";
 import { getVersion } from "./version.js";
 import type { CliOptions } from "./parse-args.js";
-import { redactText } from "./redact.js";
+import { redactDeep, redactText } from "./redact.js";
 import { PAID_REVIEW_ITEMS } from "./paid.js";
 
 function labelUnreviewed(fix: string): string {
@@ -51,7 +54,7 @@ export async function runScan(opts: CliOptions): Promise<RunResult> {
   const patches: PatchFile[] = [];
   const notes: string[] = [
     "Only scan projects you own.",
-    "Secrets and connection strings are redacted to the first 6 characters.",
+    "Secrets and connection strings are redacted to a prefix plus the last 4 characters.",
     "A quiet report means: no issues found by these checks.",
   ];
 
@@ -139,6 +142,7 @@ export async function runScan(opts: CliOptions): Promise<RunResult> {
     },
     findings: findings.map((f) => ({
       ...f,
+      title: redactText(f.title),
       evidence: redactText(f.evidence),
       message: redactText(f.message),
       fix: redactText(labelUnreviewed(f.fix)),
@@ -171,7 +175,7 @@ export async function runScan(opts: CliOptions): Promise<RunResult> {
 
   for (const r of reporters) {
     if (r.id === "json" && !opts.json) continue;
-    const body = r.render(report);
+    const body = redactText(r.render(redactDeep(report)));
     if (r.id === "terminal") {
       terminal = body;
       continue;

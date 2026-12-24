@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import { finding, type Check, type Finding } from "../types.js";
 
 const check: Check = {

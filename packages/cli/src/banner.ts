@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import { getVersion } from "./version.js";
 
 export function bannerLines(): string[] {

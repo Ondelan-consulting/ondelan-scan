@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 /** Tiny YAML subset for skill rules (maps, lists, quoted strings). */
 
 export interface YamlPattern {

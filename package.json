@@ -16,7 +16,8 @@
     "typecheck": "npm run typecheck -w ondelan-scan && npm run typecheck -w @ondelan/scan-web",
     "test": "npm test -w ondelan-scan",
     "build": "npm run build -w ondelan-scan && npm run build -w @ondelan/scan-web",
-    "pack:cli": "npm run build -w ondelan-scan && npm pack -w ondelan-scan"
+    "pack:cli": "npm run build -w ondelan-scan && npm pack -w ondelan-scan",
+    "audit": "npm audit --audit-level=moderate"
   },
   "repository": {
     "type": "git",

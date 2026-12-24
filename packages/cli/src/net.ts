@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Network seam. Static scans never call this.
  * `--db` uses pg instead.

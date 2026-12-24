@@ -1,3 +1,6 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
 import { evidence } from "../../walk.js";
 import { LLM_CALL, LLM_IMPORT, SPEND_CAP, has } from "../_shared/text.js";
 import { finding, type Check, type Finding } from "../types.js";
