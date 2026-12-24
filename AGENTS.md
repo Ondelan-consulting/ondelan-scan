@@ -28,7 +28,7 @@ Free local scanner for vibe-coded apps built on Supabase, Stripe, and an LLM API
 - `--fix` writes **suggested, unreviewed** patches on a new local git branch; never push; never apply SQL
 - Paid work (cross-user IDOR, Jean-reviewed fixes, hosted feed, signed reports) stays out of this repo. CTA links only.
 - Fixture keys contain `FAKE`. Real secrets must never enter git
-- No Dialogue product copy. Nothing health-related in examples
+- Nothing health-related in examples
 - Marketing copy: no em dashes
 
 ## Commands
