@@ -5,6 +5,7 @@ import type { Reporter } from "./types.js";
 import { htmlReporter } from "./html.js";
 import { jsonReporter } from "./json.js";
 import { markdownReporter } from "./markdown.js";
+import { sarifReporter } from "./sarif.js";
 import { terminalReporter } from "./terminal.js";
 
 /**
@@ -18,5 +19,5 @@ export function registerReporter(reporter: Reporter): void {
 }
 
 export function loadReporters(): Reporter[] {
-  return [terminalReporter, markdownReporter, htmlReporter, jsonReporter, ...extras];
+  return [terminalReporter, markdownReporter, htmlReporter, jsonReporter, sarifReporter, ...extras];
 }

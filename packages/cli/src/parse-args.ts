@@ -1,6 +1,10 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
+import { DEFAULT_FAIL_ON, parseFailOn, type FailOn } from "./exit-code.js";
+
+export type OutputFormat = "terminal" | "text" | "json" | "sarif" | "md" | "html";
+
 export interface CliOptions {
   help: boolean;
   version: boolean;
@@ -19,6 +23,33 @@ export interface CliOptions {
   proveOwnership: boolean;
   online: boolean;
   verbose: boolean;
+  format: OutputFormat;
+  failOn: FailOn;
+  /** Do not write report files (stdout only). */
+  noWrite: boolean;
+  /** Run only these check ids (comma-separated). */
+  only: string[];
+  /** Skip these check ids (comma-separated). */
+  skip: string[];
+  /** Extra ignore globs (same as .ondelan-scanignore, reason = CLI --exclude). */
+  exclude: string[];
+}
+
+const FORMATS = new Set<OutputFormat>(["terminal", "text", "json", "sarif", "md", "html"]);
+
+function parseFormat(value: string): OutputFormat {
+  const v = value.trim().toLowerCase() as OutputFormat;
+  if (!FORMATS.has(v)) {
+    throw new Error(`--format must be terminal|text|json|sarif|md|html (got ${value})`);
+  }
+  return v;
+}
+
+function csv(value: string): string[] {
+  return value
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 function takeValue(argv: string[], i: number, flag: string): { value: string; next: number } {
@@ -47,6 +78,12 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     proveOwnership: false,
     online: false,
     verbose: false,
+    format: "terminal",
+    failOn: DEFAULT_FAIL_ON,
+    noWrite: false,
+    only: [],
+    skip: [],
+    exclude: [],
   };
 
   let dbEnvName: string | undefined;
@@ -128,6 +165,40 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       case "--verbose":
         opts.verbose = true;
         break;
+      case "--format": {
+        const r = takeValue(argv, i, "--format");
+        opts.format = parseFormat(r.value);
+        if (opts.format === "json") opts.json = true;
+        i = r.next;
+        break;
+      }
+      case "--fail-on": {
+        const r = takeValue(argv, i, "--fail-on");
+        opts.failOn = parseFailOn(r.value);
+        i = r.next;
+        break;
+      }
+      case "--no-write":
+        opts.noWrite = true;
+        break;
+      case "--only": {
+        const r = takeValue(argv, i, "--only");
+        opts.only = csv(r.value);
+        i = r.next;
+        break;
+      }
+      case "--skip": {
+        const r = takeValue(argv, i, "--skip");
+        opts.skip = csv(r.value);
+        i = r.next;
+        break;
+      }
+      case "--exclude": {
+        const r = takeValue(argv, i, "--exclude");
+        opts.exclude.push(...csv(r.value));
+        i = r.next;
+        break;
+      }
       default:
         if (a.startsWith("-")) {
           throw new Error(`Unknown flag: ${a}`);
@@ -162,6 +233,13 @@ Options:
   --db <postgres-url>   Read-only live DB scan (never read from DATABASE_URL unless you pass --db-env)
   --db-env <NAME>       Use the named env var as --db (e.g. --db-env DATABASE_URL)
   --json                Also write ondelan-scan-report.json
+  --format <fmt>        stdout format: terminal|text|json|sarif|md|html (default: terminal)
+  --fail-on <sev>       Exit 1 at this severity or worse: critical|high|medium|low|none
+                        (default: high). none always exits 0 for findings.
+  --no-write            Do not write report files (stdout / CI only)
+  --only <ids>          Run only these check ids (comma-separated)
+  --skip <ids>          Skip these check ids (comma-separated)
+  --exclude <globs>     Extra ignore globs (comma-separated; reason = CLI --exclude)
   --fix                 Print suggested, unreviewed patches (git is not changed)
   --fix-commit          Write those patches on a NEW local git branch (prints a notice;
                         never pushes, never applies SQL)

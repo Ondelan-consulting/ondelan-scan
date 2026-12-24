@@ -18,7 +18,7 @@ import type { CliOptions } from "./parse-args.js";
 import { redactDeep, redactText } from "./redact.js";
 import { PAID_REVIEW_ITEMS } from "./paid.js";
 import { initSqlParser } from "./checks/_shared/sql.js";
-import { evidencePath, loadScanIgnore, matchingIgnore } from "./ignore.js";
+import { evidenceLine, evidencePath, findingIgnoredInline, loadScanIgnore, matchingIgnore } from "./ignore.js";
 
 function labelUnreviewed(fix: string): string {
   if (/suggested,\s*unreviewed/i.test(fix)) return fix;
@@ -30,6 +30,8 @@ export interface RunResult {
   filesWritten: string[];
   fixBranch?: string;
   terminal: string;
+  /** Body for --format json|sarif|md|html (already redacted). */
+  stdout: string;
 }
 
 function reasonForSkip(check: Check, opts: { db: boolean; active: boolean }): string | undefined {
@@ -49,7 +51,10 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
   const outDir = resolve(opts.out);
   const checks = [...(await loadChecks()), ...(extras.extraChecks ?? [])];
   await initSqlParser();
-  const ignoreRules = loadScanIgnore(root);
+  const ignoreRules = [
+    ...loadScanIgnore(root),
+    ...opts.exclude.map((glob) => ({ glob, reason: "CLI --exclude" })),
+  ];
   const indexed = await indexProject(root);
   const skipped = [...indexed.skipped];
   const files = indexed.files.filter((f) => {
@@ -108,6 +113,14 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
   }
 
   const runOne = async (check: Check) => {
+    if (opts.only.length && !opts.only.includes(check.meta.id)) {
+      notChecked.push({ checkId: check.meta.id, reason: "not selected (--only)" });
+      return;
+    }
+    if (opts.skip.includes(check.meta.id)) {
+      notChecked.push({ checkId: check.meta.id, reason: "skipped (--skip)" });
+      return;
+    }
     const skip = reasonForSkip(check, { db: Boolean(opts.db), active: Boolean(active) });
     if (skip) {
       notChecked.push({ checkId: check.meta.id, reason: skip });
@@ -127,7 +140,15 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
         },
       });
       findings.push(
-        ...found.filter((f) => !matchingIgnore(evidencePath(f.evidence), ignoreRules)),
+        ...found.filter((f) => {
+          if (matchingIgnore(evidencePath(f.evidence), ignoreRules)) return false;
+          const rel = evidencePath(f.evidence);
+          const file = files.find((x) => x.relPath.replace(/\\/g, "/") === rel);
+          if (file && findingIgnoredInline(file.content, f.checkId, evidenceLine(f.evidence))) {
+            return false;
+          }
+          return true;
+        }),
       );
       checked.push(check.meta.id);
       if (found.length && check.suggestFix) {
@@ -219,24 +240,41 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
     );
   }
 
-  mkdirSync(outDir, { recursive: true });
   const reporters = loadReporters();
   const filesWritten: string[] = [];
   let terminal = "";
+  const rendered = new Map<string, string>();
 
   for (const r of reporters) {
-    if (r.id === "json" && !opts.json) continue;
     const body = redactText(r.render(redactDeep(report)));
+    rendered.set(r.id, body);
     if (r.id === "terminal") {
       terminal = patchDump ? `${body}\n${patchDump}` : body;
       continue;
     }
-    if (r.filename) {
-      const dest = join(outDir, r.filename);
-      writeFileSync(dest, body, "utf8");
-      filesWritten.push(dest);
-    }
+    const writeJson = r.id === "json" && opts.json;
+    const writeSarif = r.id === "sarif" && opts.format === "sarif";
+    const writeDocs = r.id === "markdown" || r.id === "html";
+    if (opts.noWrite) continue;
+    if (!writeJson && !writeSarif && !writeDocs) continue;
+    if (!r.filename) continue;
+    mkdirSync(outDir, { recursive: true });
+    const dest = join(outDir, r.filename);
+    writeFileSync(dest, body, "utf8");
+    filesWritten.push(dest);
   }
 
-  return { report, filesWritten, fixBranch, terminal };
+  const format = opts.format === "text" ? "terminal" : opts.format;
+  const stdout =
+    format === "json"
+      ? (rendered.get("json") ?? "")
+      : format === "sarif"
+        ? (rendered.get("sarif") ?? "")
+        : format === "md"
+          ? (rendered.get("markdown") ?? "")
+          : format === "html"
+            ? (rendered.get("html") ?? "")
+            : terminal;
+
+  return { report, filesWritten, fixBranch, terminal, stdout };
 }
