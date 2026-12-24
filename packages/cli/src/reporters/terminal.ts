@@ -20,6 +20,12 @@ export const terminalReporter: Reporter = {
       `Findings: ${report.summary.total}  (critical ${report.summary.critical}, high ${report.summary.high}, medium ${report.summary.medium}, low ${report.summary.low})`,
     );
     lines.push(`Checked: ${report.checked.length}  Not checked: ${report.notChecked.length}`);
+    if (report.skipped?.length) {
+      lines.push(`Skipped paths: ${report.skipped.length}`);
+      for (const s of report.skipped) {
+        lines.push(`  skipped ${s.relPath}: ${s.reason}`);
+      }
+    }
     lines.push("");
 
     if (report.findings.length === 0) {

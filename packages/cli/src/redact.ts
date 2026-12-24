@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const SECRETISH =
-  /\b(?:sk_(?:live|test)_[A-Za-z0-9]+|rk_(?:live|test)_[A-Za-z0-9]+|whsec_[A-Za-z0-9]+|sk-ant-[A-Za-z0-9_-]+|sk-proj-[A-Za-z0-9_-]+|gsk_[A-Za-z0-9]+|AIza[A-Za-z0-9_-]{8,}|sb_secret_[A-Za-z0-9_-]+|sk-[A-Za-z0-9]{20,}|postgres(?:ql)?:\/\/[^\s"'`]+|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/g;
+  /\b(?:sk_(?:live|test)_[A-Za-z0-9]+|rk_(?:live|test)_[A-Za-z0-9]+|whsec_[A-Za-z0-9]+|sk-ant-[A-Za-z0-9_-]+|sk-proj-[A-Za-z0-9_-]+|gsk_[A-Za-z0-9]+|AIza[A-Za-z0-9_-]{8,}|sb_secret_[A-Za-z0-9_-]+|sbp_[A-Za-z0-9]+|sk-[A-Za-z0-9]{20,}|ghp_[A-Za-z0-9_]+|github_pat_[A-Za-z0-9_]+|AKIA[0-9A-Z]{16}|xox[bpas]-[A-Za-z0-9-]+|Bearer [A-Za-z0-9._\-=]+|postgres(?:ql)?:\/\/[^\s"'`]+|mysql:\/\/[^\s"'`]+|mongodb(?:\+srv)?:\/\/[^\s"'`]+|redis:\/\/[^\s"'`]+|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/g;
 
 const KNOWN_PREFIXES = [
   "sk_live_",
@@ -13,10 +13,23 @@ const KNOWN_PREFIXES = [
   "sk-ant-",
   "sk-proj-",
   "sb_secret_",
+  "sbp_",
   "gsk_",
   "AIza",
+  "ghp_",
+  "github_pat_",
+  "AKIA",
+  "xoxb-",
+  "xoxp-",
+  "xoxa-",
+  "xoxs-",
+  "Bearer ",
   "postgresql://",
   "postgres://",
+  "mysql://",
+  "mongodb+srv://",
+  "mongodb://",
+  "redis://",
 ] as const;
 
 /** Keep a vendor prefix (or first 4 chars) plus the last 4 characters. */

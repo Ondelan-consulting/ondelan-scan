@@ -23,6 +23,7 @@ export interface ScanReport {
   paidReview: { id: string; title: string; reason: string }[];
   summary: Record<Severity, number> & { total: number };
   notes: string[];
+  skipped: { relPath: string; reason: string }[];
 }
 
 export interface Reporter {

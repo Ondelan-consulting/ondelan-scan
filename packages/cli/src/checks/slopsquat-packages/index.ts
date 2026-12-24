@@ -160,7 +160,7 @@ const check: Check = {
               );
             }
           } catch {
-            /* registry optional */
+            ctx.recordSkip?.("slopsquat-packages:registry", "skipped (network unavailable)");
           }
         }
       }

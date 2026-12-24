@@ -11,9 +11,11 @@ describe("parseArgs", () => {
     expect(o.online).toBe(true);
   });
 
-  it("picks DATABASE_URL when --db is omitted", () => {
+  it("does not pick DATABASE_URL unless --db-env is passed", () => {
     const o = parseArgs([], { DATABASE_URL: "postgresql://u:p@localhost/db" });
-    expect(o.db).toBe("postgresql://u:p@localhost/db");
+    expect(o.db).toBeUndefined();
+    const explicit = parseArgs(["--db-env", "DATABASE_URL"], { DATABASE_URL: "postgresql://u:p@localhost/db" });
+    expect(explicit.db).toBe("postgresql://u:p@localhost/db");
   });
 
   it("rejects unknown flags", () => {

@@ -182,6 +182,7 @@ describe("never print secrets", () => {
       paidReview: [],
       summary: { critical: 1, high: 0, medium: 0, low: 0, total: 1 },
       notes: [`db=${FAKE_KEY}`],
+      skipped: [],
     };
     for (const r of [terminalReporter, markdownReporter, htmlReporter, jsonReporter]) {
       const out = redactText(r.render(report));

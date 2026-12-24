@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { printBanner } from "./banner.js";
 import { formatCheckList, loadChecks } from "./checks/loader.js";
 import { runScan } from "./engine.js";
-import { generateOwnershipToken, proveOwnershipInstructions } from "./ownership.js";
+import { generateOwnershipToken, parseHttpUrl, proveOwnershipInstructions } from "./ownership.js";
 import { helpText, parseArgs } from "./parse-args.js";
 import { redactText } from "./redact.js";
 import { getVersion } from "./version.js";
@@ -46,9 +46,13 @@ async function main(argv: string[]): Promise<number> {
       process.stderr.write("--prove-ownership requires --url <origin>\n");
       return 2;
     }
-    const url = new URL(opts.url);
-    const token = generateOwnershipToken(resolve(opts.path), url);
-    process.stdout.write(`${proveOwnershipInstructions(url, token)}\n`);
+    const parsed = parseHttpUrl(opts.url);
+    if (!parsed.ok) {
+      process.stderr.write(`${parsed.reason}\n`);
+      return 2;
+    }
+    const token = generateOwnershipToken(resolve(opts.path), parsed.url);
+    process.stdout.write(`${proveOwnershipInstructions(parsed.url, token)}\n`);
     return 0;
   }
 

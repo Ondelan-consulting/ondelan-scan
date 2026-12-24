@@ -11,4 +11,5 @@ export type { ScanReport } from "./reporters/types.js";
 export type { Check, Finding } from "./checks/types.js";
 export type { Integration } from "./integrations/types.js";
 export { assertReadOnlySelect } from "./db.js";
+export { ScanPathError, assertProjectRoot } from "./walk.js";
 export type { Reporter } from "./reporters/types.js";

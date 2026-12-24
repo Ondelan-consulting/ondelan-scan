@@ -1,8 +1,10 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
+import { randomBytes } from "node:crypto";
 import type { DbQuery } from "./checks/types.js";
 import { redactConnectionString, redactText } from "./redact.js";
+import { isVerifiedSupabaseDbHost } from "./ownership.js";
 
 const SESSION_SQL = {
   begin: "BEGIN READ ONLY",
@@ -12,6 +14,8 @@ const SESSION_SQL = {
   lock: "SET LOCAL lock_timeout = '5s'",
   rollback: "ROLLBACK",
 } as const;
+
+export type SqlQueryFn = (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
 
 function stripSqlComments(sql: string): string {
   return sql.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ");
@@ -47,17 +51,56 @@ export function assertReadOnlySelect(sql: string): void {
   }
 }
 
+/**
+ * Isolate each SELECT so a missing relation (e.g. storage.buckets on vanilla
+ * Postgres) cannot abort the whole transaction (PostgreSQL 25P02).
+ */
+export async function queryWithSavepoint<T = Record<string, unknown>>(
+  query: SqlQueryFn,
+  sql: string,
+  params?: unknown[],
+): Promise<T[]> {
+  const sp = `ondelan_${randomBytes(4).toString("hex")}`;
+  await query(`SAVEPOINT ${sp}`);
+  try {
+    const res = await query(sql, params);
+    await query(`RELEASE SAVEPOINT ${sp}`);
+    return res.rows as T[];
+  } catch (err) {
+    try {
+      await query(`ROLLBACK TO SAVEPOINT ${sp}`);
+    } catch {
+      /* session may already be dead */
+    }
+    throw err;
+  }
+}
+
+function sslFor(connectionString: string): boolean | { rejectUnauthorized: boolean } | undefined {
+  try {
+    const u = new URL(connectionString.includes("://") ? connectionString : `postgres://${connectionString}`);
+    if (isVerifiedSupabaseDbHost(u.hostname)) {
+      return { rejectUnauthorized: true };
+    }
+  } catch {
+    /* fall through */
+  }
+  return undefined;
+}
+
 export async function withReadOnlyDb<T>(
   connectionString: string,
   fn: (db: DbQuery) => Promise<T>,
 ): Promise<T> {
   const pg = await import("pg");
   const Client = pg.default.Client;
+  const ssl = sslFor(connectionString);
   const client = new Client({
     connectionString,
     connectionTimeoutMillis: 10_000,
     query_timeout: 15_000,
     statement_timeout: 15_000,
+    ...(ssl ? { ssl } : {}),
   });
 
   try {
@@ -76,11 +119,15 @@ export async function withReadOnlyDb<T>(
     await client.query(SESSION_SQL.idle);
     await client.query(SESSION_SQL.lock);
 
+    const raw: SqlQueryFn = async (sql, params) => {
+      const res = await client.query(sql, params);
+      return { rows: res.rows as unknown[] };
+    };
+
     const db: DbQuery = {
       async rows<R = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<R[]> {
         assertReadOnlySelect(sql);
-        const res = await client.query(sql, params);
-        return res.rows as R[];
+        return queryWithSavepoint<R>(raw, sql, params);
       },
     };
     return await fn(db);

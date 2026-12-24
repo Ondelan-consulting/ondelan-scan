@@ -40,6 +40,22 @@ jobs:
       - name: Audit
         run: npm audit --audit-level=moderate
 
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Tag matches package version
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME#v}"
+          PKG="$(node -p "require('./packages/cli/package.json').version")"
+          if [ "$TAG" != "$PKG" ]; then
+            echo "git tag $GITHUB_REF_NAME does not match packages/cli version $PKG" >&2
+            exit 1
+          fi
+
       - name: Test
         run: npm test
 

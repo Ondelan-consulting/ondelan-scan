@@ -12,7 +12,7 @@ import { activeConsentBanner, proveOwnership } from "./ownership.js";
 import { loadReporters } from "./reporters/load.js";
 import type { NotChecked, ScanReport } from "./reporters/types.js";
 import { summarize } from "./reporters/types.js";
-import { indexProject } from "./walk.js";
+import { assertProjectRoot, indexProject } from "./walk.js";
 import { getVersion } from "./version.js";
 import type { CliOptions } from "./parse-args.js";
 import { redactDeep, redactText } from "./redact.js";
@@ -34,7 +34,7 @@ function reasonForSkip(check: Check, opts: { db: boolean; active: boolean }): st
   const modes = check.meta.modes;
   if (modes.includes("static")) return undefined;
   if (modes.includes("live-db") && !opts.db) {
-    return "Pass --db <postgres-url> (read-only) or set DATABASE_URL to run this check.";
+    return "Pass --db <postgres-url> (read-only) or --db-env DATABASE_URL to run this check.";
   }
   if (modes.includes("active") && !opts.active) {
     return "Pass --active --url <origin> --i-own-this plus ownership proof to run this check.";
@@ -42,11 +42,11 @@ function reasonForSkip(check: Check, opts: { db: boolean; active: boolean }): st
   return undefined;
 }
 
-export async function runScan(opts: CliOptions): Promise<RunResult> {
-  const root = resolve(opts.path);
+export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] } = {}): Promise<RunResult> {
+  const root = assertProjectRoot(opts.path);
   const outDir = resolve(opts.out);
-  const checks = await loadChecks();
-  const files = await indexProject(root);
+  const checks = [...(await loadChecks()), ...(extras.extraChecks ?? [])];
+  const { files, skipped } = await indexProject(root);
 
   const notChecked: NotChecked[] = [];
   const checked: string[] = [];
@@ -60,6 +60,15 @@ export async function runScan(opts: CliOptions): Promise<RunResult> {
 
   let db: DbQuery | undefined;
   let active: ActiveTarget | undefined;
+
+  if (skipped.length) {
+    notes.push(`Skipped ${skipped.length} unreadable, cyclic, or out-of-root path(s).`);
+    if (opts.verbose) {
+      for (const s of skipped) notes.push(`  skipped ${s.relPath}: ${s.reason}`);
+    } else {
+      notes.push("Pass --verbose to list skipped paths.");
+    }
+  }
 
   if (opts.db) {
     notes.push("Live DB session used SET default_transaction_read_only = on and rolled back.");
@@ -93,11 +102,32 @@ export async function runScan(opts: CliOptions): Promise<RunResult> {
       notChecked.push({ checkId: check.meta.id, reason: skip });
       return;
     }
-    const found = await check.detect({ root, files, db, active, online: opts.online });
-    findings.push(...found);
-    checked.push(check.meta.id);
-    if (found.length && check.suggestFix) {
-      patches.push(...check.suggestFix(found, { root, files, db, active, online: opts.online }));
+    try {
+      const found = await check.detect({
+        root,
+        files,
+        db,
+        active,
+        online: opts.online,
+        recordSkip: (checkId, reason) => {
+          if (!notChecked.some((n) => n.checkId === checkId && n.reason === reason)) {
+            notChecked.push({ checkId, reason });
+          }
+        },
+      });
+      findings.push(...found);
+      checked.push(check.meta.id);
+      if (found.length && check.suggestFix) {
+        try {
+          patches.push(...check.suggestFix(found, { root, files, db, active, online: opts.online }));
+        } catch (err) {
+          const msg = redactText(err instanceof Error ? err.message : String(err));
+          notChecked.push({ checkId: `${check.meta.id}:fix`, reason: `suggestFix failed: ${msg}` });
+        }
+      }
+    } catch (err) {
+      const msg = redactText(err instanceof Error ? err.message : String(err));
+      notChecked.push({ checkId: check.meta.id, reason: `check failed (isolated): ${msg}` });
     }
   };
 
@@ -151,6 +181,7 @@ export async function runScan(opts: CliOptions): Promise<RunResult> {
     notChecked,
     paidReview: PAID_REVIEW_ITEMS,
     summary: summarize(findings),
+    skipped,
     notes: findings.some((f) => f.category === "exposed-keys")
       ? [
           ...notes,

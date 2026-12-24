@@ -8,6 +8,17 @@
  */
 export type ScanFetch = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
+const FETCH_MS = 10_000;
+
+function withTimeout(init?: RequestInit): RequestInit {
+  const timeout = AbortSignal.timeout(FETCH_MS);
+  const signal =
+    init?.signal && typeof AbortSignal.any === "function"
+      ? AbortSignal.any([init.signal, timeout])
+      : timeout;
+  return { ...init, signal };
+}
+
 export const net = {
-  fetch: ((input, init) => globalThis.fetch(input, init)) as ScanFetch,
+  fetch: ((input, init) => globalThis.fetch(input, withTimeout(init))) as ScanFetch,
 };

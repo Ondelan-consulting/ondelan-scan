@@ -74,6 +74,7 @@ export interface ScanContext {
   db?: DbQuery;
   active?: ActiveTarget;
   online?: boolean;
+  recordSkip?(checkId: string, reason: string): void;
 }
 
 export interface Check {
