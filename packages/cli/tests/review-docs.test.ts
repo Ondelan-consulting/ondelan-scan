@@ -16,7 +16,12 @@ describe("Round 5 docs", () => {
     expect(readme).not.toMatch(/first 6 characters/);
     expect(readme).toMatch(/--format json/);
     expect(readme).toMatch(/--fail-on/);
-    expect(readme).toMatch(/jrking365\/ondelan-scan/);
+    expect(readme).toMatch(/Ondelan-consulting\/ondelan-scan/);
+    expect(readme).toMatch(/actions\/workflows\/ci\.yml\/badge\.svg/);
+    expect(readme).toMatch(/OpenSSF Scorecard/);
+    expect(readme).toContain("https://ondelan.com/scan/");
+    expect(readme).toContain("https://ondelan.com/security-review/");
+    expect(readme).not.toMatch(["jr", "king", "365"].join(""));
     expect(readme.toLowerCase()).not.toMatch(/your app is secure/);
     expect(readme.toLowerCase()).not.toMatch(/is now secure/);
   });
@@ -39,7 +44,27 @@ describe("Round 5 docs", () => {
     expect(c).toMatch(/How to add a check from a public breach report/);
     expect(c).toMatch(/`--fix` \*\*prints\*\*/);
     expect(c).toMatch(/`--fix-commit`/);
+    expect(c).toMatch(/Ondelan-consulting\/ondelan-scan/);
+    expect(c).not.toMatch(["jr", "king", "365"].join(""));
     expect(c).not.toMatch(/`--fix` writes \*\*suggested/);
+  });
+
+  it("GitHub Pages deploys a stub to ondelan.com/scan, not apps/web", () => {
+    const pages = readFileSync(join(repoRoot, ".github/workflows/pages.yml"), "utf8");
+    expect(pages).toMatch(/path:\s*\.github\/pages-stub/);
+    expect(pages).not.toMatch(/path:\s*apps\/web\/dist/);
+    const stub = readFileSync(join(repoRoot, ".github/pages-stub/index.html"), "utf8");
+    const notFound = readFileSync(join(repoRoot, ".github/pages-stub/404.html"), "utf8");
+    expect(stub).toMatch(/http-equiv="refresh"/);
+    expect(stub).toMatch(/content="0; url=https:\/\/ondelan\.com\/scan\/"/);
+    expect(notFound).toMatch(/http-equiv="refresh"/);
+    expect(notFound).toMatch(/content="0; url=https:\/\/ondelan\.com\/scan\/"/);
+    const pkg = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
+      repository: { url: string };
+      homepage: string;
+    };
+    expect(pkg.repository.url).toBe("https://github.com/Ondelan-consulting/ondelan-scan.git");
+    expect(pkg.homepage).toBe("https://ondelan.com/scan/");
   });
 
   it("demo transcript can be regenerated from scripts/record-demo.sh", () => {

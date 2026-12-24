@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://scan.ondelan.com/schema/ondelan-scan-report.schema.json",
+  "$id": "https://ondelan.com/scan/schema/ondelan-scan-report.schema.json",
   "title": "Ondelan Scan report",
   "type": "object",
   "additionalProperties": true,

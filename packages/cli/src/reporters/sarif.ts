@@ -56,7 +56,7 @@ function ruleDescriptor(id: string) {
     name: id,
     shortDescription: { text: title },
     fullDescription: { text: description },
-    helpUri: meta?.references?.[0]?.url ?? "https://scan.ondelan.com",
+    helpUri: meta?.references?.[0]?.url ?? "https://ondelan.com/scan/",
   };
 }
 
@@ -116,7 +116,7 @@ export function renderSarif(report: ScanReport): string {
           driver: {
             name: report.tool.name,
             version: report.tool.version,
-            informationUri: "https://scan.ondelan.com",
+            informationUri: "https://ondelan.com/scan/",
             rules: [...ruleIds].map(ruleDescriptor),
           },
         },

@@ -129,7 +129,7 @@ describe("N3 run-from-source / npx github:", () => {
     expect(pkg.bin["ondelan-scan"]).toBe("./bin/ondelan-scan.mjs");
     expect(pkg.scripts.prepare).toMatch(/build -w ondelan-scan/);
     const readme = readFileSync(join(repoRoot, "README.md"), "utf8");
-    expect(readme).toMatch(/npx --yes github:jrking365\/ondelan-scan/);
+    expect(readme).toMatch(/npx --yes github:Ondelan-consulting\/ondelan-scan/);
     expect(readme).toMatch(/Until this package is on npm/);
     expect(existsSync(join(repoRoot, "bin/ondelan-scan.mjs"))).toBe(true);
   });

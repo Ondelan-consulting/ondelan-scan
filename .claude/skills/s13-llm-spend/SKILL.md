@@ -11,4 +11,4 @@ Scan **only a project the user owns**. Never send real provider calls from this 
 2. A looped client should not be able to empty the provider account.
 3. `--fix` templates are suggested, unreviewed.
 4. Live cost-abuse review is paid.
-5. CTA: https://buy.stripe.com/9B614m3410SL8SB1xwfw405
+5. CTA: https://ondelan.com/security-review/

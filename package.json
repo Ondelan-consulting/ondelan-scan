@@ -26,11 +26,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/jrking365/ondelan-scan.git"
+    "url": "https://github.com/Ondelan-consulting/ondelan-scan.git"
   },
   "bugs": {
-    "url": "https://github.com/jrking365/ondelan-scan/issues"
+    "url": "https://github.com/Ondelan-consulting/ondelan-scan/issues"
   },
-  "homepage": "https://scan.ondelan.com",
+  "homepage": "https://ondelan.com/scan/",
   "author": "Ondelan Conseil <hello@ondelan.com> (https://ondelan.com)"
 }

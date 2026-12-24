@@ -4,7 +4,7 @@
 export const CTA = {
   primary: {
     title: "Get a human-signed AI Security Review in 48h, with fixes, $149 USD",
-    url: "https://buy.stripe.com/9B614m3410SL8SB1xwfw405",
+    url: "https://ondelan.com/security-review/",
   },
   kit: {
     title: "$29 Supabase/Stripe/LLM Security Kit",
@@ -15,7 +15,7 @@ export const CTA = {
     url: "https://buy.stripe.com/7sY28q8olcBtgl3gsqfw401",
   },
   site: "https://ondelan.com",
-  scanSite: "https://scan.ondelan.com",
+  scanSite: "https://ondelan.com/scan/",
   email: "hello@ondelan.com",
 } as const;
 

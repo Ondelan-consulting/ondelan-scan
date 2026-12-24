@@ -1,8 +1,11 @@
 # Ondelan Scan
 
+[![CI](https://github.com/Ondelan-consulting/ondelan-scan/actions/workflows/ci.yml/badge.svg)](https://github.com/Ondelan-consulting/ondelan-scan/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Ondelan-consulting/ondelan-scan/badge)](https://scorecard.dev/viewer/?uri=github.com/Ondelan-consulting/ondelan-scan)
+
 Free, public, local security scanner for vibe-coded apps (Lovable, Bolt, Cursor, Replit) built on **Supabase + Stripe + an LLM API**.
 
-By [Ondelan Conseil](https://ondelan.com) (Quebec). Apache-2.0. **No license key. No paid tier inside the tool.** Findings are never paywalled.
+By [Ondelan Conseil](https://ondelan.com) (Quebec). Apache-2.0. **No license key. No paid tier inside the tool.** Findings are never paywalled. Brochure: [https://ondelan.com/scan/](https://ondelan.com/scan/).
 
 **Only scan projects you own.**
 
@@ -21,14 +24,14 @@ That prints a terminal report and exits `1` if any **critical** or **high** find
 Until this package is on npm, run from source or via GitHub (the `npx ondelan-scan` name is the published CLI):
 
 ```bash
-git clone https://github.com/jrking365/ondelan-scan
+git clone https://github.com/Ondelan-consulting/ondelan-scan
 cd ondelan-scan
 npm install
 npx ondelan-scan --path ./your-app --no-write
 ```
 
 ```bash
-npx --yes github:jrking365/ondelan-scan --path ./your-app --no-write
+npx --yes github:Ondelan-consulting/ondelan-scan --path ./your-app --no-write
 ```
 
 (`npx github:` installs this monorepo, runs `prepare` to build `packages/cli`, and uses the root `bin`.)
@@ -43,7 +46,7 @@ npx ondelan-scan --list-checks
 CI:
 
 ```yaml
-- uses: jrking365/ondelan-scan@main
+- uses: Ondelan-consulting/ondelan-scan@main
   with:
     path: .
     fail-on: high
@@ -74,7 +77,7 @@ CRITICAL
     RLS is enabled but too broad: the anon key can still read or write every row.
 
 Get a human-signed AI Security Review in 48h, with fixes, $149 USD
-https://buy.stripe.com/9B614m3410SL8SB1xwfw405
+https://ondelan.com/security-review/
 ```
 
 A test runs this fixture and asserts the README listing count matches a real scan.
@@ -150,7 +153,7 @@ These checks are a static (plus optional read-only DB / owned HTTP) pass over a 
 
 ## Human review (paid, outside this repo)
 
-- **Get a human-signed AI Security Review in 48h, with fixes, $149 USD**: https://buy.stripe.com/9B614m3410SL8SB1xwfw405
+- **Get a human-signed AI Security Review in 48h, with fixes, $149 USD**: https://ondelan.com/security-review/
 - $29 Supabase/Stripe/LLM Security Kit: https://buy.stripe.com/fZu00ifQN6d5c4Ngsqfw403
 - $499 48-hour audit: https://buy.stripe.com/7sY28q8olcBtgl3gsqfw401
 

@@ -68,7 +68,7 @@ Default writes `ondelan-scan-report.md` and `.html` into `<project>/.ondelan/` (
 
 The scanner is a lead magnet, not a product tier. Two-account IDOR, Jean-reviewed fixes, Stripe logic / LLM cost-abuse / prompt-injection test review, hosted scans, and signed reports are **not** in this package.
 
-- **Get a human-signed AI Security Review in 48h, with fixes, $149 USD**: https://buy.stripe.com/9B614m3410SL8SB1xwfw405
+- **Get a human-signed AI Security Review in 48h, with fixes, $149 USD**: https://ondelan.com/security-review/
 - $29 Supabase/Stripe/LLM Security Kit: https://buy.stripe.com/fZu00ifQN6d5c4Ngsqfw403
 - $499 48-hour audit: https://buy.stripe.com/7sY28q8olcBtgl3gsqfw401
 
