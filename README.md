@@ -113,9 +113,11 @@ npx ondelan-scan --online                       # npm registry 404s (optional)
 npx ondelan-scan --fail-on none                 # report only; always exit 0 for findings
 ```
 
+Until npm publish, from source: `node packages/cli/dist/cli.js` (see [From source](#from-source) above).
+
 `--active` sends GET/HEAD only to an origin you prove you own (`--db` match or `/.well-known/ondelan-scan.txt`) plus `--i-own-this`. No writes. No brute force.
 
-Pre-commit: see [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml). MCP (any editor): `npx ondelan-scan-mcp`. Install snippets: [docs/integrations.md](docs/integrations.md). `npx ondelan-scan init --agent cursor|claude|copilot|codex|gemini|all` writes missing MCP + instruction files only. `--format prompt` is a paste-ready prompt for any chat AI.
+Pre-commit: see [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml). MCP (any editor): `npx ondelan-scan-mcp` (from source: `node packages/mcp/dist/index.js`). Install snippets: [docs/integrations.md](docs/integrations.md). `npx ondelan-scan init --agent cursor|claude|copilot|codex|gemini|all` writes missing MCP + instruction files only. `--format prompt` is a paste-ready prompt for any chat AI.
 
 ## Reports
 

@@ -57,4 +57,23 @@ describe("MCP SDK client smoke", () => {
       expect(findings.some((f) => f.checkId === "supabase-policy-too-broad")).toBe(true);
     }
   });
+
+  it("error path is isError, omits structuredContent, and error JSON fails outputSchema", async () => {
+    const { failTool, scanOutputSchema } = await import("../src/server.js");
+    const missing = resolve(here, "../../cli/tests/fixtures/does-not-exist-r7b");
+    const result = await client.callTool({
+      name: "scan_project",
+      arguments: { path: missing },
+    });
+    expect(result.isError).toBe(true);
+    expect((result as { structuredContent?: unknown }).structuredContent).toBeUndefined();
+    const textBlock = (result.content as { type: string; text?: string }[]).find((c) => c.type === "text");
+    expect(textBlock?.text).toBeTruthy();
+    const payload = JSON.parse(textBlock!.text!) as { error: string };
+    expect(payload.error).toMatch(/not found|not readable/i);
+    expect(scanOutputSchema.safeParse(payload).success).toBe(false);
+    const unit = failTool(new Error("inspector"));
+    expect("structuredContent" in unit).toBe(false);
+    expect(scanOutputSchema.safeParse(JSON.parse(unit.content[0]!.text)).success).toBe(false);
+  });
 });

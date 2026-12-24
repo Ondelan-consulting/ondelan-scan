@@ -24,6 +24,8 @@ This server does **not** auto-apply patches. `--fix` is a CLI flag the user must
 npx ondelan-scan-mcp
 ```
 
+Until npm publish, from source: `node packages/mcp/dist/index.js` (see [docs/integrations.md](../../docs/integrations.md)).
+
 Client install snippets (Cursor, Claude Code, VS Code, Copilot, Codex, Gemini CLI, Zed, Cline, Continue, Windsurf): [docs/integrations.md](../../docs/integrations.md).
 
 Prepared (not submitted) registry entries: [distribution/README.md](../../distribution/README.md).

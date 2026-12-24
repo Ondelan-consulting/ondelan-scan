@@ -16,7 +16,7 @@ npm run build
 node packages/mcp/dist/index.js
 ```
 
-After npm publish, `npx ondelan-scan-mcp` is the install.
+After npm publish, `npx ondelan-scan-mcp` is the install. Until then, every client snippet below: from source, use `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
 
 Project-level files (never overwrite existing files): `npx ondelan-scan init --agent <cursor|claude|copilot|codex|gemini|all>`. `--dry-run` prints paths only.
 
@@ -43,6 +43,8 @@ Project file: `.cursor/mcp.json`. User file: `~/.cursor/mcp.json`.
 }
 ```
 
+From source (until npm): `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
+
 One-click (deeplink; config is base64 of `{ "command": "npx", "args": ["-y", "ondelan-scan-mcp"] }`):
 
 [Add to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=ondelan-scan&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIm9uZGVsYW4tc2Nhbi1tY3AiXX0%3D)
@@ -61,11 +63,15 @@ Docs: [Connect Claude Code to tools via MCP](https://code.claude.com/docs/en/mcp
 claude mcp add --transport stdio ondelan-scan -- npx -y ondelan-scan-mcp
 ```
 
+From source (until npm): `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
+
 Project scope (writes `.mcp.json`; team-shareable):
 
 ```bash
 claude mcp add --transport stdio --scope project ondelan-scan -- npx -y ondelan-scan-mcp
 ```
+
+From source (until npm): `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
 
 Or `.mcp.json` at the project root:
 
@@ -79,6 +85,8 @@ Or `.mcp.json` at the project root:
   }
 }
 ```
+
+From source (until npm): `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
 
 Plugin marketplace JSON (for a Claude Code marketplace you host; not submitted): see [distribution/claude-code/](../distribution/claude-code/). Docs: [Marketplace reference](https://code.claude.com/docs/en/plugins/marketplace-reference). Install after you publish a marketplace:
 
@@ -110,6 +118,8 @@ Config file:
 }
 ```
 
+From source (until npm): `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
+
 Restart Claude Desktop after saving.
 
 ## VS Code + GitHub Copilot
@@ -135,6 +145,8 @@ The Local harness that reads `.vscode/mcp.json` is **deprecated and scheduled fo
 }
 ```
 
+From source (until npm): `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
+
 Install link (editor-managed install URL; docs: [Create an MCP installation or lookup URL](https://code.visualstudio.com/api/extension-guides/ai/mcp)):
 
 ```
@@ -158,6 +170,8 @@ Docs: [Extending GitHub Copilot Chat with MCP servers](https://docs.github.com/e
   }
 }
 ```
+
+From source (until npm): `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
 
 `ondelan-scan init --agent copilot` writes **both** `.mcp.json` and `.vscode/mcp.json` so either harness can find the server.
 
@@ -183,6 +197,8 @@ User-level files (verified):
 }
 ```
 
+From source (until npm): `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
+
 **Unverified:** a workspace-level `mcp_config.json` next to the project. Official docs describe user-level files only. Do not assume a repo-root `mcp_config.json` is read.
 
 ## OpenAI Codex CLI / ChatGPT desktop
@@ -195,6 +211,8 @@ CLI:
 codex mcp add ondelan-scan -- npx -y ondelan-scan-mcp
 ```
 
+From source (until npm): `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
+
 Or `~/.codex/config.toml` (user) / `.codex/config.toml` (trusted project):
 
 ```toml
@@ -202,6 +220,8 @@ Or `~/.codex/config.toml` (user) / `.codex/config.toml` (trusted project):
 command = "npx"
 args = ["-y", "ondelan-scan-mcp"]
 ```
+
+From source (until npm): `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
 
 ## Gemini CLI
 
@@ -219,6 +239,8 @@ User file: `~/.gemini/settings.json`. Project file: `.gemini/settings.json`.
   }
 }
 ```
+
+From source (until npm): `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
 
 ## Zed
 
@@ -238,11 +260,15 @@ Settings → AI → MCP Servers → Add Local Server, or `zed: open settings fil
 }
 ```
 
+From source (until npm): `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
+
 ## Cline
 
 Docs: [MCP](https://docs.cline.bot/mcp/mcp-overview)
 
 CLI: `cline mcp add ondelan-scan --yes -- npx -y ondelan-scan-mcp`
+
+From source (until npm): `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
 
 IDE: MCP Servers → Configure MCP Servers. CLI settings file: `~/.cline/data/settings/cline_mcp_settings.json` (override with `CLINE_MCP_SETTINGS_PATH`).
 
@@ -258,6 +284,8 @@ IDE: MCP Servers → Configure MCP Servers. CLI settings file: `~/.cline/data/se
   }
 }
 ```
+
+From source (until npm): `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
 
 Leave `autoApprove` empty so tool calls stay confirmed.
 
@@ -278,6 +306,8 @@ mcpServers:
       - "-y"
       - ondelan-scan-mcp
 ```
+
+From source (until npm): `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
 
 Continue also accepts a JSON `mcpServers` file in `.continue/mcpServers/` (same shape as Cursor / Claude Desktop).
 

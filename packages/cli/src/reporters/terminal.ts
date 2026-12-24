@@ -3,6 +3,7 @@
 
 import { ctaMarkdown } from "../cta.js";
 import type { Reporter, ScanReport } from "./types.js";
+import { truncatedNotes } from "./types.js";
 
 const ORDER = ["critical", "high", "medium", "low"] as const;
 
@@ -21,6 +22,9 @@ export const terminalReporter: Reporter = {
       `Findings: ${report.summary.total}  (critical ${report.summary.critical}, high ${report.summary.high}, medium ${report.summary.medium}, low ${report.summary.low})${suppressedN ? `  ${suppressedN} suppressed` : ""}`,
     );
     lines.push(`Checked: ${report.checked.length}  Not checked: ${report.notChecked.length}`);
+    for (const n of truncatedNotes(report)) {
+      lines.push(n);
+    }
     if (report.skipped?.length) {
       lines.push(`Skipped paths: ${report.skipped.length}`);
       for (const s of report.skipped) {

@@ -4,6 +4,7 @@
 import { join } from "node:path";
 import { DEFAULT_FAIL_ON, parseFailOn, type FailOn } from "./exit-code.js";
 import { AGENT_KINDS, parseAgentKind, type AgentKind } from "./init-agent.js";
+import { DEFAULT_MAX_BYTES, DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_FILES } from "./walk.js";
 
 export type OutputFormat = "terminal" | "text" | "json" | "sarif" | "md" | "html" | "prompt";
 
@@ -45,6 +46,12 @@ export interface CliOptions {
   skip: string[];
   /** Extra ignore globs (same as .ondelan-scanignore, reason = CLI --exclude). */
   exclude: string[];
+  /** Stop indexing after this many files (default 8000). */
+  maxFiles: number;
+  /** Stop indexing after this many total bytes (default 50MiB). */
+  maxBytes: number;
+  /** Skip a single file larger than this (default 2MiB). */
+  maxFileBytes: number;
 }
 
 const FORMATS = new Set<OutputFormat>(["terminal", "text", "json", "sarif", "md", "html", "prompt"]);
@@ -62,6 +69,14 @@ function csv(value: string): string[] {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+function parsePositiveInt(value: string, flag: string): number {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1) {
+    throw new Error(`${flag} must be a positive integer (got ${value})`);
+  }
+  return n;
 }
 
 function takeValue(argv: string[], i: number, flag: string): { value: string; next: number } {
@@ -99,6 +114,9 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     only: [],
     skip: [],
     exclude: [],
+    maxFiles: DEFAULT_MAX_FILES,
+    maxBytes: DEFAULT_MAX_BYTES,
+    maxFileBytes: DEFAULT_MAX_FILE_BYTES,
   };
 
   let dbEnvName: string | undefined;
@@ -236,6 +254,24 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
         i = r.next;
         break;
       }
+      case "--max-files": {
+        const r = takeValue(argv, i, "--max-files");
+        opts.maxFiles = parsePositiveInt(r.value, "--max-files");
+        i = r.next;
+        break;
+      }
+      case "--max-bytes": {
+        const r = takeValue(argv, i, "--max-bytes");
+        opts.maxBytes = parsePositiveInt(r.value, "--max-bytes");
+        i = r.next;
+        break;
+      }
+      case "--max-file-bytes": {
+        const r = takeValue(argv, i, "--max-file-bytes");
+        opts.maxFileBytes = parsePositiveInt(r.value, "--max-file-bytes");
+        i = r.next;
+        break;
+      }
       default:
         if (a.startsWith("-")) {
           throw new Error(`Unknown flag: ${a}`);
@@ -289,6 +325,9 @@ Options:
   --only <ids>          Run only these check ids (comma-separated)
   --skip <ids>          Skip these check ids (comma-separated)
   --exclude <globs>     Extra ignore globs (comma-separated; reason = CLI --exclude)
+  --max-files <n>       Stop after N indexed files (default: 8000)
+  --max-bytes <n>       Stop after N total bytes indexed (default: 50MiB)
+  --max-file-bytes <n>  Skip a file larger than N bytes (default: 2MiB)
   --fix                 Print suggested, unreviewed patches (git is not changed)
   --fix-commit          Write those patches on a NEW local git branch (prints a notice;
                         never pushes, never applies SQL)

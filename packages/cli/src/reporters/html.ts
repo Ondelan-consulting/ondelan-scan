@@ -3,7 +3,7 @@
 
 import { CTA } from "../cta.js";
 import type { Reporter, ScanReport } from "./types.js";
-import { CATEGORY_LABEL } from "./types.js";
+import { CATEGORY_LABEL, truncatedNotes } from "./types.js";
 
 function esc(s: string): string {
   return s
@@ -55,6 +55,10 @@ export const htmlReporter: Reporter = {
       ? ""
       : `<p class="empty">No issues found by these checks. That is not a statement that the app is secure.</p>`;
 
+    const truncated = truncatedNotes(report)
+      .map((n) => `<p class="empty">${esc(n)}</p>`)
+      .join("\n");
+
     return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -105,6 +109,7 @@ export const htmlReporter: Reporter = {
       <div><strong>${report.summary.low}</strong>low</div>
       <div><strong>${report.suppressed?.length ?? 0}</strong>suppressed</div>
     </div>
+    ${truncated}
     ${empty}
     ${findings}
     ${suppressedSection}

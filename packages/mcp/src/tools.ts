@@ -79,6 +79,7 @@ export async function scanProject(args: {
     path: result.report.target.path,
     summary: result.report.summary,
     findings: viewFindings(result.report),
+    suppressed: result.report.suppressed ?? [],
     checked: result.report.checked,
     notChecked: result.report.notChecked,
     notes: result.report.notes,

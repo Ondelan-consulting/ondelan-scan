@@ -59,6 +59,10 @@ export function summarize(findings: Finding[]): ScanReport["summary"] {
   return s;
 }
 
+export function truncatedNotes(report: ScanReport): string[] {
+  return (report.notes ?? []).filter((n) => /^Scan truncated\b/i.test(n));
+}
+
 export const CATEGORY_LABEL: Record<Category, string> = {
   "exposed-keys": "Exposed keys",
   "rls-leaks": "RLS leaks",

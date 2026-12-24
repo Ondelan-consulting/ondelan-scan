@@ -26,7 +26,7 @@ const scanInput = {
   exclude: z.string().optional().describe("Comma-separated extra ignore globs."),
 };
 
-const scanOutput = {
+export const scanOutputSchema = z.object({
   path: z.string(),
   summary: z.object({
     critical: z.number(),
@@ -47,11 +47,22 @@ const scanOutput = {
       fix: z.string(),
     }),
   ),
+  suppressed: z.array(
+    z.object({
+      checkId: z.string(),
+      location: z.string(),
+      evidence: z.string(),
+      reason: z.string(),
+      source: z.string(),
+    }),
+  ),
   checked: z.array(z.string()),
   notChecked: z.array(z.object({ checkId: z.string(), reason: z.string() })),
   notes: z.array(z.string()),
   disclaimer: z.string(),
-};
+});
+
+const scanOutput = scanOutputSchema.shape;
 
 const explainInput = {
   checkId: z.string().optional().describe("Check id (for example supabase-policy-too-broad)."),
@@ -84,17 +95,24 @@ const promptOutput = {
   disclaimer: z.string(),
 };
 
-function toolResult(structured: Record<string, unknown>, isError = false) {
+function toolResult(structured: Record<string, unknown>) {
   return {
     content: [{ type: "text" as const, text: JSON.stringify(structured, null, 2) }],
     structuredContent: structured,
-    isError,
+    isError: false as const,
   };
 }
 
-function fail(err: unknown) {
+const ERROR_DISCLAIMER = "Only scan projects you own. Secrets are redacted.";
+
+/** Error results omit structuredContent so Inspector does not validate `{ error }` against scanOutput. */
+export function failTool(err: unknown) {
   const text = err instanceof Error ? err.message : String(err);
-  return toolResult({ error: text, disclaimer: "Only scan projects you own. Secrets are redacted." }, true);
+  const payload = { error: text, disclaimer: ERROR_DISCLAIMER };
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }],
+    isError: true as const,
+  };
 }
 
 /**
@@ -111,7 +129,7 @@ function addTool(
     outputSchema: unknown;
     annotations: typeof READ_ONLY;
   },
-  handler: (args: Record<string, unknown>) => Promise<ReturnType<typeof toolResult>>,
+  handler: (args: Record<string, unknown>) => Promise<ReturnType<typeof toolResult> | ReturnType<typeof failTool>>,
 ): void {
   server.registerTool(
     name,
@@ -128,7 +146,7 @@ function addTool(
 
 export function createServer(): McpServer {
   const server = new McpServer(
-    { name: "ondelan-scan", version: "0.1.0" },
+    { name: "ondelan-scan", version: "0.2.0" },
     {
       capabilities: { tools: { listChanged: false } },
       instructions:
@@ -159,7 +177,7 @@ export function createServer(): McpServer {
           }),
         );
       } catch (err) {
-        return fail(err);
+        return failTool(err);
       }
     },
   );
@@ -184,7 +202,7 @@ export function createServer(): McpServer {
           }),
         );
       } catch (err) {
-        return fail(err);
+        return failTool(err);
       }
     },
   );
@@ -204,7 +222,7 @@ export function createServer(): McpServer {
       try {
         return toolResult(await getFixPrompt({ findingId: String(args.findingId ?? "") }));
       } catch (err) {
-        return fail(err);
+        return failTool(err);
       }
     },
   );
