@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import type { ActiveTarget, Check, DbQuery, Finding, PatchFile } from "./checks/types.js";
 import { loadChecks } from "./checks/loader.js";
 import { withReadOnlyDb } from "./db.js";
-import { applyFixesLocalBranch } from "./fix.js";
+import { applyFixesLocalBranch, FIX_COMMIT_NOTICE, renderPatches } from "./fix.js";
 import { net } from "./net.js";
 import { activeConsentBanner, proveOwnership } from "./ownership.js";
 import { loadReporters } from "./reporters/load.js";
@@ -204,11 +204,18 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
   };
 
   let fixBranch: string | undefined;
-  if (opts.fix) {
+  let patchDump = "";
+  if (opts.fixCommit) {
+    report.notes.push(FIX_COMMIT_NOTICE);
     const result = applyFixesLocalBranch(root, patches);
     fixBranch = result.branch;
     report.notes.push(
       `Suggested, unreviewed patches committed on local branch ${result.branch}. Not pushed. SQL not applied.`,
+    );
+  } else if (opts.fix) {
+    patchDump = renderPatches(patches);
+    report.notes.push(
+      "Suggested patches printed only. Git branch and working tree were not changed. Pass --fix-commit to write them on a NEW local git branch.",
     );
   }
 
@@ -221,7 +228,7 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
     if (r.id === "json" && !opts.json) continue;
     const body = redactText(r.render(redactDeep(report)));
     if (r.id === "terminal") {
-      terminal = body;
+      terminal = patchDump ? `${body}\n${patchDump}` : body;
       continue;
     }
     if (r.filename) {

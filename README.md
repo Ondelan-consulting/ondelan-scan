@@ -69,7 +69,8 @@ npx ondelan-scan
 npx ondelan-scan --path ./my-app
 npx ondelan-scan --db "$DATABASE_URL"          # read-only transaction
 npx ondelan-scan --json --out ./reports
-npx ondelan-scan --fix                         # new local git branch; suggested, unreviewed
+npx ondelan-scan --fix                         # print suggested patches (git unchanged)
+npx ondelan-scan --fix-commit                  # NEW local git branch; suggested, unreviewed
 npx ondelan-scan --online                      # npm registry 404s (optional)
 ```
 

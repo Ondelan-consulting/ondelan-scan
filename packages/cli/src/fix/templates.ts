@@ -1,7 +1,59 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
-import type { PatchFile } from "../checks/types.js";
+import type { Finding, PatchFile } from "../checks/types.js";
+
+export function tablesFromRlsFindings(findings: Finding[]): { schema: string; table: string }[] {
+  const out = new Map<string, { schema: string; table: string }>();
+  for (const f of findings) {
+    const blob = `${f.title} ${f.evidence} ${f.message}`;
+    const re = /\b(?:Table|on)\s+([a-zA-Z_][\w]*)\.([a-zA-Z_][\w]*)/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(blob)) !== null) {
+      const schema = m[1]!.toLowerCase();
+      const table = m[2]!.toLowerCase();
+      if (schema === "policy") continue;
+      out.set(`${schema}.${table}`, { schema, table });
+    }
+  }
+  return [...out.values()];
+}
+
+function rlsSqlFor(schema: string, table: string): { up: string; down: string } {
+  const ident = `${schema}.${table}`;
+  const p = (op: string) => `${table}_${op}_own`;
+  return {
+    up: `ALTER TABLE ${ident} ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ${ident} FORCE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "${p("select")}" ON ${ident};
+CREATE POLICY "${p("select")}" ON ${ident}
+  FOR SELECT TO authenticated
+  USING (user_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "${p("insert")}" ON ${ident};
+CREATE POLICY "${p("insert")}" ON ${ident}
+  FOR INSERT TO authenticated
+  WITH CHECK (user_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "${p("update")}" ON ${ident};
+CREATE POLICY "${p("update")}" ON ${ident}
+  FOR UPDATE TO authenticated
+  USING (user_id = (SELECT auth.uid()))
+  WITH CHECK (user_id = (SELECT auth.uid()));
+
+DROP POLICY IF EXISTS "${p("delete")}" ON ${ident};
+CREATE POLICY "${p("delete")}" ON ${ident}
+  FOR DELETE TO authenticated
+  USING (user_id = (SELECT auth.uid()));
+`,
+    down: `DROP POLICY IF EXISTS "${p("select")}" ON ${ident};
+DROP POLICY IF EXISTS "${p("insert")}" ON ${ident};
+DROP POLICY IF EXISTS "${p("update")}" ON ${ident};
+DROP POLICY IF EXISTS "${p("delete")}" ON ${ident};
+`,
+  };
+}
 
 export function stripeWebhookFix(): PatchFile[] {
   return [
@@ -203,48 +255,28 @@ void createClient;
   ];
 }
 
-export function rlsHardeningFix(): PatchFile[] {
+export function rlsHardeningFix(findings: Finding[] = []): PatchFile[] {
+  const tables = tablesFromRlsFindings(findings);
+  if (!tables.length) return [];
+  const chunks = tables.map((t) => rlsSqlFor(t.schema, t.table));
+  const listed = tables.map((t) => `${t.schema}.${t.table}`).join(", ");
   return [
     {
       relativePath: "ondelan-scan-patches/rls-hardening.sql",
-      description: "Enable RLS and owner-scoped policies (adapt table/column names)",
+      description: `Enable RLS and owner-scoped policies on ${listed}`,
       contents: `-- Ondelan Scan suggested, unreviewed patch (not applied)
--- Replace public.projects / user_id with your table. FORCE RLS so table owners are not exempt.
+-- Generated for flagged table(s): ${listed}
+-- Column user_id is assumed; adapt if your owner column differs. FORCE RLS so table owners are not exempt.
 
-ALTER TABLE public.projects ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.projects FORCE ROW LEVEL SECURITY;
-
-DROP POLICY IF EXISTS "projects_select_own" ON public.projects;
-CREATE POLICY "projects_select_own" ON public.projects
-  FOR SELECT TO authenticated
-  USING (user_id = (SELECT auth.uid()));
-
-DROP POLICY IF EXISTS "projects_insert_own" ON public.projects;
-CREATE POLICY "projects_insert_own" ON public.projects
-  FOR INSERT TO authenticated
-  WITH CHECK (user_id = (SELECT auth.uid()));
-
-DROP POLICY IF EXISTS "projects_update_own" ON public.projects;
-CREATE POLICY "projects_update_own" ON public.projects
-  FOR UPDATE TO authenticated
-  USING (user_id = (SELECT auth.uid()))
-  WITH CHECK (user_id = (SELECT auth.uid()));
-
-DROP POLICY IF EXISTS "projects_delete_own" ON public.projects;
-CREATE POLICY "projects_delete_own" ON public.projects
-  FOR DELETE TO authenticated
-  USING (user_id = (SELECT auth.uid()));
+${chunks.map((c) => c.up).join("\n")}
 `,
     },
     {
       relativePath: "ondelan-scan-patches/rls-hardening.rollback.sql",
-      description: "Drops suggested policies. Leaves RLS enabled (safer than disabling).",
+      description: `Drops suggested policies on ${listed}. Leaves RLS enabled (safer than disabling).`,
       contents: `-- Rollback for rls-hardening.sql
 -- RLS stays enabled. A table with RLS and no policies is locked for anon/authenticated.
-DROP POLICY IF EXISTS "projects_select_own" ON public.projects;
-DROP POLICY IF EXISTS "projects_insert_own" ON public.projects;
-DROP POLICY IF EXISTS "projects_update_own" ON public.projects;
-DROP POLICY IF EXISTS "projects_delete_own" ON public.projects;
+${chunks.map((c) => c.down).join("\n")}
 `,
     },
   ];

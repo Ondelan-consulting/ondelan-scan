@@ -24,7 +24,17 @@ describe("--fix local branch", () => {
     const result = applyFixesLocalBranch(dir, [
       ...stripeWebhookFix(),
       ...llmBudgetFix(),
-      ...rlsHardeningFix(),
+      ...rlsHardeningFix([
+        {
+          checkId: "supabase-migration-rls",
+          title: "Table public.profiles is created without RLS",
+          severity: "critical",
+          category: "rls-leaks",
+          evidence: "supabase/migrations/001.sql:1",
+          message: "missing RLS",
+          fix: "enable RLS",
+        },
+      ]),
     ]);
     expect(result.branch.startsWith("ondelan-scan-fix/")).toBe(true);
     expect(result.branch).not.toBe(before);
@@ -40,6 +50,8 @@ describe("--fix local branch", () => {
     expect(readFileSync(join(dir, "ondelan-scan-patches/llm-budget-guard.ts"), "utf8")).toMatch(
       /enforceLlmBudget/,
     );
+    expect(readFileSync(join(dir, "ondelan-scan-patches/rls-hardening.sql"), "utf8")).toMatch(/public\.profiles/);
+    expect(readFileSync(join(dir, "ondelan-scan-patches/rls-hardening.sql"), "utf8")).not.toMatch(/public\.projects/);
     expect(readFileSync(join(dir, "ondelan-scan-patches/rls-hardening.rollback.sql"), "utf8")).toMatch(
       /DROP POLICY/,
     );

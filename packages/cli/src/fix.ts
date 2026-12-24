@@ -21,12 +21,33 @@ export function isGitRepo(cwd: string): boolean {
   return r.status === 0 && r.stdout.trim() === "true";
 }
 
+export function renderPatches(patches: PatchFile[]): string {
+  if (!patches.length) {
+    return "Suggested patches: none for these findings.\n";
+  }
+  const lines = [
+    "Suggested patches (print-only; git branch and working tree were not changed).",
+    "Pass --fix-commit to write them on a NEW local git branch. Never pushed. SQL not applied.",
+    "",
+  ];
+  for (const p of patches) {
+    lines.push(`--- ${p.relativePath}`);
+    lines.push(p.description);
+    lines.push(p.contents.trimEnd());
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+
+export const FIX_COMMIT_NOTICE =
+  "NOTICE: --fix-commit will create a NEW local git branch and write ondelan-scan-patches/. Git was otherwise unchanged until now. Not pushed. SQL is not applied to any database.";
+
 export function applyFixesLocalBranch(
   repoRoot: string,
   patches: PatchFile[],
 ): { branch: string; files: string[] } {
   if (!isGitRepo(repoRoot)) {
-    throw new Error("--fix requires a git repository. Initialize one first. Ondelan Scan will not push.");
+    throw new Error("--fix-commit requires a git repository. Initialize one first. Ondelan Scan will not push.");
   }
   const stamp = new Date().toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z").slice(0, 15);
   const branch = `ondelan-scan-fix/${stamp}`;
