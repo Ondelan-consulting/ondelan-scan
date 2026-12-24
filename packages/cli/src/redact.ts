@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 const SECRETISH =
-  /\b(?:sk_(?:live|test)_[A-Za-z0-9]+|rk_(?:live|test)_[A-Za-z0-9]+|whsec_[A-Za-z0-9]+|sk-ant-[A-Za-z0-9\-_]+|sk-proj-[A-Za-z0-9\-_]+|gsk_[A-Za-z0-9]+|AIza[A-Za-z0-9_\-]{8,}|sb_secret_[A-Za-z0-9_-]+|sk-[A-Za-z0-9]{20,}|postgres(?:ql)?:\/\/[^\s"'`]+|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/g;
+  /\b(?:sk_(?:live|test)_[A-Za-z0-9]+|rk_(?:live|test)_[A-Za-z0-9]+|whsec_[A-Za-z0-9]+|sk-ant-[A-Za-z0-9_-]+|sk-proj-[A-Za-z0-9_-]+|gsk_[A-Za-z0-9]+|AIza[A-Za-z0-9_-]{8,}|sb_secret_[A-Za-z0-9_-]+|sk-[A-Za-z0-9]{20,}|postgres(?:ql)?:\/\/[^\s"'`]+|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/g;
 
 const KNOWN_PREFIXES = [
   "sk_live_",
