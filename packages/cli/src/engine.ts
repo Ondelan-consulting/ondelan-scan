@@ -99,7 +99,11 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
     ...loadScanIgnore(root),
     ...opts.exclude.map((glob) => ({ glob, reason: "CLI --exclude" })),
   ];
-  const indexed = await indexProject(root);
+  const indexed = await indexProject(root, {
+    maxFiles: opts.maxFiles,
+    maxBytes: opts.maxBytes,
+    maxFileBytes: opts.maxFileBytes,
+  });
   const skipped = [...indexed.skipped];
   const files = indexed.files.filter((f) => {
     const hit = matchingIgnore(f.relPath.replace(/\\/g, "/"), ignoreRules);
@@ -121,6 +125,10 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
 
   let db: DbQuery | undefined;
   let active: ActiveTarget | undefined;
+
+  if (indexed.truncated) {
+    notes.push(indexed.truncated);
+  }
 
   if (skipped.length) {
     notes.push(describeSkipped(skipped));

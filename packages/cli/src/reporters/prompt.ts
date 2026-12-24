@@ -29,6 +29,10 @@ export function renderFixPrompt(report: ScanReport, only?: Finding[]): string {
   lines.push(
     `Summary: ${report.summary.total} findings (critical ${report.summary.critical}, high ${report.summary.high}, medium ${report.summary.medium}, low ${report.summary.low}).`,
   );
+  const suppressed = report.suppressed ?? [];
+  if (suppressed.length) {
+    lines.push(`${suppressed.length} suppressed finding(s) listed below with reasons.`);
+  }
   lines.push("");
 
   if (findings.length === 0) {
@@ -50,6 +54,16 @@ export function renderFixPrompt(report: ScanReport, only?: Finding[]): string {
     }
     lines.push("Please propose concrete patches for these findings.");
     lines.push("Keep each patch scoped to the evidence. Do not auto-apply anything; I will review first.");
+  }
+
+  if (suppressed.length) {
+    lines.push("");
+    lines.push("Suppressed findings (not patched; listed with reasons, same as the CLI):");
+    lines.push("");
+    for (const s of suppressed) {
+      lines.push(`- \`${s.checkId}\` at \`${s.evidence}\` (\`${s.source}\`): ${s.reason}`);
+    }
+    lines.push("");
   }
 
   lines.push("");

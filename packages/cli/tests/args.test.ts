@@ -37,4 +37,11 @@ describe("parseArgs", () => {
     expect(o.agent).toBe("all");
     expect(o.format).toBe("prompt");
   });
+
+  it("parses walk caps", () => {
+    const o = parseArgs(["--max-files", "10", "--max-bytes", "1000", "--max-file-bytes", "200"], {});
+    expect(o.maxFiles).toBe(10);
+    expect(o.maxBytes).toBe(1000);
+    expect(o.maxFileBytes).toBe(200);
+  });
 });

@@ -55,7 +55,13 @@ export async function runCli(argv: string[], io: CliIo = process): Promise<numbe
       io.stderr.write(`init requires --agent ${["cursor", "claude", "copilot", "codex", "gemini", "all"].join("|")}\n`);
       return 2;
     }
-    const result = initAgentFiles({ root: resolve(opts.path), agent: opts.agent, dryRun: opts.dryRun });
+    let result;
+    try {
+      result = initAgentFiles({ root: resolve(opts.path), agent: opts.agent, dryRun: opts.dryRun });
+    } catch (err) {
+      io.stderr.write(`${fail(err)}\n`);
+      return 2;
+    }
     if (opts.dryRun) {
       io.stdout.write("Dry run. Would write (missing files only):\n");
       for (const p of result.planned) {

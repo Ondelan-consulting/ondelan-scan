@@ -26,9 +26,27 @@ export interface WalkSkip {
   reason: string;
 }
 
+export interface WalkLimits {
+  maxFiles: number;
+  maxBytes: number;
+  maxFileBytes: number;
+}
+
+export const DEFAULT_MAX_FILES = 8000;
+export const DEFAULT_MAX_BYTES = 50 * 1024 * 1024;
+export const DEFAULT_MAX_FILE_BYTES = 2 * 1024 * 1024;
+
+export const DEFAULT_WALK_LIMITS: WalkLimits = {
+  maxFiles: DEFAULT_MAX_FILES,
+  maxBytes: DEFAULT_MAX_BYTES,
+  maxFileBytes: DEFAULT_MAX_FILE_BYTES,
+};
+
 export interface ProjectIndex {
   files: IndexedFile[];
   skipped: WalkSkip[];
+  /** Set when the walk stopped because a cap was reached. Starts with "Scan truncated". */
+  truncated?: string;
 }
 
 export class ScanPathError extends Error {
@@ -93,7 +111,9 @@ const TEXT_EXT = new Set([
   ".rules",
 ]);
 
-const MAX_BYTES = 2_000_000;
+export function scanTruncatedNote(flag: "--max-files" | "--max-bytes", limit: number): string {
+  return `Scan truncated: reached ${flag} (${limit}). Remaining paths were not indexed.`;
+}
 
 function extOf(name: string): string {
   const i = name.lastIndexOf(".");
@@ -222,10 +242,15 @@ function shouldIndexFile(name: string): boolean {
   return TEXT_EXT.has(ext) || isEnv || name.endsWith(".map") || specialName;
 }
 
-export async function indexProject(root: string): Promise<ProjectIndex> {
+export async function indexProject(root: string, limits: Partial<WalkLimits> = {}): Promise<ProjectIndex> {
+  const maxFiles = limits.maxFiles ?? DEFAULT_MAX_FILES;
+  const maxBytes = limits.maxBytes ?? DEFAULT_MAX_BYTES;
+  const maxFileBytes = limits.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
   const rootAbs = resolve(root);
   const files: IndexedFile[] = [];
   const skipped: WalkSkip[] = [];
+  let truncated: string | undefined;
+  let totalBytes = 0;
   let rootReal: string;
   try {
     rootReal = await realpath(rootAbs);
@@ -241,6 +266,7 @@ export async function indexProject(root: string): Promise<ProjectIndex> {
   };
 
   async function addFile(abs: string): Promise<void> {
+    if (truncated) return;
     let st;
     try {
       st = await stat(abs);
@@ -248,8 +274,18 @@ export async function indexProject(root: string): Promise<ProjectIndex> {
       skip(abs, "unreadable");
       return;
     }
-    if (st.size > MAX_BYTES) {
+    if (st.size > maxFileBytes) {
       skip(abs, "too large");
+      return;
+    }
+    if (files.length >= maxFiles) {
+      truncated = scanTruncatedNote("--max-files", maxFiles);
+      skip(abs, "scan truncated (--max-files)");
+      return;
+    }
+    if (totalBytes + st.size > maxBytes) {
+      truncated = scanTruncatedNote("--max-bytes", maxBytes);
+      skip(abs, "scan truncated (--max-bytes)");
       return;
     }
     let content: string;
@@ -267,9 +303,11 @@ export async function indexProject(root: string): Promise<ProjectIndex> {
       kind: classify(relPath, content),
       content,
     });
+    totalBytes += st.size;
   }
 
   async function walk(dir: string): Promise<void> {
+    if (truncated) return;
     let dirReal: string;
     try {
       dirReal = await realpath(dir);
@@ -296,6 +334,7 @@ export async function indexProject(root: string): Promise<ProjectIndex> {
     }
 
     for (const entry of entries) {
+      if (truncated) break;
       const abs = join(dir, entry.name);
       let isLink = entry.isSymbolicLink();
       if (!isLink) {
@@ -355,7 +394,7 @@ export async function indexProject(root: string): Promise<ProjectIndex> {
   }
 
   await walk(rootAbs);
-  return { files, skipped };
+  return { files, skipped, truncated };
 }
 
 export function lineAt(content: string, index: number): number {

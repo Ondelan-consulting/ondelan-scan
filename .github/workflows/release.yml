@@ -51,8 +51,13 @@ jobs:
           set -euo pipefail
           TAG="${GITHUB_REF_NAME#v}"
           PKG="$(node -p "require('./packages/cli/package.json').version")"
+          MCP="$(node -p "require('./packages/mcp/package.json').version")"
           if [ "$TAG" != "$PKG" ]; then
             echo "git tag $GITHUB_REF_NAME does not match packages/cli version $PKG" >&2
+            exit 1
+          fi
+          if [ "$MCP" != "$PKG" ]; then
+            echo "packages/mcp version $MCP does not match packages/cli $PKG" >&2
             exit 1
           fi
 

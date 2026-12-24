@@ -1,8 +1,8 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, lstatSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { CTA } from "./cta.js";
 
 export const AGENT_KINDS = ["cursor", "claude", "copilot", "codex", "gemini", "all"] as const;
@@ -197,6 +197,78 @@ export interface InitResult {
   planned: string[];
 }
 
+export class InitJailError extends Error {
+  readonly exitCode = 2;
+  constructor(message: string) {
+    super(message);
+    this.name = "InitJailError";
+  }
+}
+
+function isInsideRoot(rootAbs: string, targetAbs: string): boolean {
+  const prefix = rootAbs.endsWith(sep) ? rootAbs : rootAbs + sep;
+  return targetAbs === rootAbs || targetAbs.startsWith(prefix);
+}
+
+/** lstat every path segment from root to dest. Refuse symlinks and paths outside root. */
+export function assertSafeInitDest(root: string, relativePath: string): { dest: string; exists: boolean } {
+  const rootAbs = resolve(root);
+  const parts = relativePath.split(/[/\\]/).filter((p) => p && p !== ".");
+  if (!parts.length || parts.includes("..")) {
+    throw new InitJailError(`init --agent refuses path outside the project root: ${relativePath}`);
+  }
+  const dest = resolve(rootAbs, ...parts);
+  if (!isInsideRoot(rootAbs, dest)) {
+    throw new InitJailError(`init --agent refuses path outside the project root: ${relativePath}`);
+  }
+
+  let cur = rootAbs;
+  for (let i = 0; i < parts.length; i++) {
+    cur = join(cur, parts[i]!);
+    if (!existsSync(cur)) {
+      return { dest, exists: false };
+    }
+    let st;
+    try {
+      st = lstatSync(cur);
+    } catch {
+      throw new InitJailError(`init --agent cannot lstat ${relative(rootAbs, cur) || cur}`);
+    }
+    if (st.isSymbolicLink()) {
+      throw new InitJailError(`init --agent refuses symlink: ${relative(rootAbs, cur) || cur}`);
+    }
+    const last = i === parts.length - 1;
+    if (!last && !st.isDirectory()) {
+      throw new InitJailError(`init --agent refuses path that is not a directory: ${relative(rootAbs, cur)}`);
+    }
+  }
+  return { dest, exists: true };
+}
+
+function mkdirParentsSafe(rootAbs: string, dest: string): void {
+  const parent = dirname(dest);
+  if (!isInsideRoot(rootAbs, parent) && parent !== rootAbs) {
+    throw new InitJailError(`init --agent refuses path outside the project root: ${relative(rootAbs, parent)}`);
+  }
+  const rel = relative(rootAbs, parent);
+  if (parent === rootAbs || rel === "") return;
+  const parts = rel.split(sep).filter(Boolean);
+  let cur = rootAbs;
+  for (const part of parts) {
+    cur = join(cur, part);
+    if (!existsSync(cur)) {
+      mkdirSync(cur);
+    }
+    const st = lstatSync(cur);
+    if (st.isSymbolicLink()) {
+      throw new InitJailError(`init --agent refuses symlink: ${relative(rootAbs, cur) || cur}`);
+    }
+    if (!st.isDirectory()) {
+      throw new InitJailError(`init --agent refuses path that is not a directory: ${relative(rootAbs, cur)}`);
+    }
+  }
+}
+
 export function initAgentFiles(opts: {
   root: string;
   agent: AgentKind;
@@ -208,17 +280,21 @@ export function initAgentFiles(opts: {
   const skipped: { path: string; snippet: string }[] = [];
   const planned: string[] = [];
 
-  for (const file of files) {
-    const dest = join(root, file.relativePath);
-    planned.push(dest);
-    if (existsSync(dest)) {
-      skipped.push({ path: dest, snippet: file.snippet });
+  const plans = files.map((file) => {
+    const safe = assertSafeInitDest(root, file.relativePath);
+    return { file, dest: safe.dest, exists: safe.exists };
+  });
+
+  for (const plan of plans) {
+    planned.push(plan.dest);
+    if (plan.exists) {
+      skipped.push({ path: plan.dest, snippet: plan.file.snippet });
       continue;
     }
     if (opts.dryRun) continue;
-    mkdirSync(dirname(dest), { recursive: true });
-    writeFileSync(dest, file.contents, "utf8");
-    written.push(dest);
+    mkdirParentsSafe(root, plan.dest);
+    writeFileSync(plan.dest, plan.file.contents, { encoding: "utf8", flag: "wx" });
+    written.push(plan.dest);
   }
 
   return { written, skipped, planned };

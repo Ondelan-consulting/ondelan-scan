@@ -1,10 +1,13 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
-import { resolve } from "node:path";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { resetSession } from "../src/session.js";
+import { failTool, scanOutputSchema } from "../src/server.js";
 import { explainFinding, getFixPrompt, scanProject } from "../src/tools.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -55,5 +58,32 @@ describe("MCP tool handlers", () => {
   it("get_fix_prompt requires a prior scan", async () => {
     resetSession();
     await expect(getFixPrompt({ findingId: "f1:nope" })).rejects.toThrow(/scan_project first/i);
+  });
+
+  it("scan_project includes suppressed findings with reasons", async () => {
+    resetSession();
+    const dir = mkdtempSync(join(tmpdir(), "mcp-sup-"));
+    mkdirSync(join(dir, "supabase/migrations"), { recursive: true });
+    writeFileSync(
+      join(dir, "supabase/migrations/001_messages.sql"),
+      `CREATE TABLE public.messages (id uuid PRIMARY KEY, body text); -- ondelan-ignore supabase-migration-rls -- reason: fixture table, not production\n`,
+    );
+    const out = await scanProject({ path: dir, only: "supabase-migration-rls" });
+    const suppressed = out.suppressed as { checkId: string; reason: string; source: string }[];
+    expect(suppressed.some((s) => s.checkId === "supabase-migration-rls" && /fixture table/.test(s.reason))).toBe(
+      true,
+    );
+    expect(suppressed[0]?.source).toBe("inSource");
+  });
+
+  it("error path omits structuredContent and fails scanOutputSchema if included", () => {
+    const failed = failTool(new Error("boom"));
+    expect(failed.isError).toBe(true);
+    expect("structuredContent" in failed).toBe(false);
+    const text = failed.content[0]?.text ?? "";
+    const payload = JSON.parse(text) as { error: string };
+    expect(payload.error).toBe("boom");
+    const parsed = scanOutputSchema.safeParse(payload);
+    expect(parsed.success).toBe(false);
   });
 });

@@ -30,6 +30,11 @@ export const markdownReporter: Reporter = {
     lines.push(
       `| ${report.summary.total} | ${report.summary.critical} | ${report.summary.high} | ${report.summary.medium} | ${report.summary.low} | ${suppressedN} |`,
     );
+    const truncated = (report.notes ?? []).filter((n) => /^Scan truncated\b/i.test(n));
+    if (truncated.length) {
+      lines.push("");
+      for (const n of truncated) lines.push(`**${n}**`);
+    }
     if (suppressedN) {
       lines.push("", `${suppressedN} suppressed`);
       lines.push("");

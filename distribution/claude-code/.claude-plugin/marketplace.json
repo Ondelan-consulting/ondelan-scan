@@ -10,7 +10,7 @@
     {
       "name": "ondelan-scan",
       "description": "MCP stdio server plus scan-only-what-you-own instructions. Does not auto-apply patches.",
-      "source": "./plugin",
+      "source": "./distribution/claude-code/plugin",
       "homepage": "https://ondelan.com/scan/"
     }
   ]

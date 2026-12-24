@@ -71,6 +71,10 @@ describe("Round 7 integrations", () => {
     expect(existsSync(join(repoRoot, "distribution/smithery.yaml"))).toBe(true);
     expect(existsSync(join(repoRoot, "distribution/docker/Dockerfile"))).toBe(true);
     expect(existsSync(join(repoRoot, "distribution/claude-code/.claude-plugin/marketplace.json"))).toBe(true);
+    const marketplace = JSON.parse(
+      readFileSync(join(repoRoot, "distribution/claude-code/.claude-plugin/marketplace.json"), "utf8"),
+    ) as { plugins: { source: string }[] };
+    expect(marketplace.plugins[0]?.source).toBe("./distribution/claude-code/plugin");
     expect(existsSync(join(repoRoot, "docs/design/hosted-tier.md"))).toBe(true);
     const hosted = readFileSync(join(repoRoot, "docs/design/hosted-tier.md"), "utf8");
     expect(hosted).toMatch(/Streamable HTTP/);
@@ -81,12 +85,18 @@ describe("Round 7 integrations", () => {
 
   it("pins MCP SDK 1.32.3 and zod 4.6.7 override", () => {
     const mcp = JSON.parse(readFileSync(join(repoRoot, "packages/mcp/package.json"), "utf8")) as {
+      version: string;
       dependencies: Record<string, string>;
       mcpName: string;
     };
     expect(mcp.dependencies["@modelcontextprotocol/sdk"]).toBe("1.32.3");
     expect(mcp.dependencies.zod).toBe("4.6.7");
     expect(mcp.mcpName).toBe("io.github.Ondelan-consulting/ondelan-scan");
+    const cli = JSON.parse(readFileSync(join(repoRoot, "packages/cli/package.json"), "utf8")) as {
+      version: string;
+    };
+    expect(mcp.dependencies["ondelan-scan"]).toBe(cli.version);
+    expect(mcp.version).toBe(cli.version);
     const root = JSON.parse(readFileSync(join(repoRoot, "package.json"), "utf8")) as {
       overrides: { zod: string };
       workspaces: string[];

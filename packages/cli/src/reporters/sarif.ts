@@ -6,6 +6,7 @@ import type { Severity } from "../checks/types.js";
 import { checkMeta } from "../checks/registry.js";
 import { evidenceLocation } from "../ignore.js";
 import type { Reporter, ScanReport, SuppressedFinding } from "./types.js";
+import { truncatedNotes } from "./types.js";
 
 const SARIF_SCHEMA = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/os/schemas/sarif-schema-2.1.0.json";
 const SRCROOT = "%SRCROOT%";
@@ -101,11 +102,25 @@ export function renderSarif(report: ScanReport): string {
     ),
   ];
 
+  const truncated = truncatedNotes(report);
   const doc = {
     $schema: SARIF_SCHEMA,
     version: "2.1.0",
     runs: [
       {
+        ...(truncated.length
+          ? {
+              invocations: [
+                {
+                  executionSuccessful: true,
+                  toolExecutionNotifications: truncated.map((text) => ({
+                    level: "warning" as const,
+                    message: { text },
+                  })),
+                },
+              ],
+            }
+          : {}),
         originalUriBaseIds: {
           [SRCROOT]: {
             uri: fileUri(report.target.path),

@@ -36,6 +36,9 @@ export function baseOpts(path: string, extra: Partial<CliOptions> = {}): CliOpti
     only: [],
     skip: [],
     exclude: [],
+    maxFiles: 8000,
+    maxBytes: 50 * 1024 * 1024,
+    maxFileBytes: 2 * 1024 * 1024,
     ...extra,
   };
 }
