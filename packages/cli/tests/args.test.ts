@@ -37,6 +37,11 @@ describe("parseArgs", () => {
     expect(parseArgs([], {}).quiet).toBe(false);
   });
 
+  it("treats --no-report as --no-write", () => {
+    expect(parseArgs(["--no-report"], {}).noWrite).toBe(true);
+    expect(parseArgs(["--no-write"], {}).noWrite).toBe(true);
+  });
+
   it("parses init --agent and --format prompt", () => {
     const o = parseArgs(["init", "--agent", "all", "--format", "prompt"], {});
     expect(o.init).toBe(true);

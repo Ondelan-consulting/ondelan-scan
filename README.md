@@ -62,17 +62,21 @@ $ npx ondelan-scan --path ./packages/cli/tests/fixtures/supabase-policy-too-broa
 Ondelan Scan v0.1.0  ·  ondelan.com
 ONLY SCAN PROJECTS YOU OWN.
 
+── Ondelan Scan ────────────────────────
+  target     ./packages/cli/tests/fixtures/supabase-policy-too-broad/vulnerable
+  scanned    1 file · 40ms
+  findings   2
+    CRITICAL 2   HIGH 0   MEDIUM 0   LOW 0
 Findings: 2  (critical 2, high 0, medium 0, low 0)
 
-CRITICAL
-  [supabase-policy-too-broad] Policy open_read on public.profiles is always true
-    evidence: supabase/migrations/001.sql:3
+CRITICAL  [supabase-policy-too-broad] Policy open_read on public.profiles is always true
+    supabase/migrations/001.sql:3
     Why it matters: Policy "open_read" on public.profiles (roles: anon) uses USING (true).
-    RLS is enabled but too broad: the anon key can still read or write every row.
-  [supabase-policy-too-broad] Policy open_write on public.profiles is always true
-    evidence: supabase/migrations/001.sql:6
+      Fix: Replace true with a predicate tied to (SELECT auth.uid()).
+CRITICAL  [supabase-policy-too-broad] Policy open_write on public.profiles is always true
+    supabase/migrations/001.sql:6
     Why it matters: Policy "open_write" on public.profiles (roles: public) uses WITH CHECK (true).
-    RLS is enabled but too broad: the anon key can still read or write every row.
+      Fix: Replace true with a predicate tied to (SELECT auth.uid()).
 
 Get a human-signed AI Security Review in 48h, with fixes, $149 USD
 https://ondelan.com/security-review/
@@ -121,7 +125,7 @@ Pre-commit: see [`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml). MCP (any edi
 
 ## Reports
 
-Default writes `ondelan-scan-report.md` and `.html` into `<scanned project>/.ondelan/` (add `--json` for a JSON file). `--html` / `--md` override those paths. `--format json|sarif|md|html` prints that format on **stdout**; the banner stays on stderr so pipes work. `--no-write` skips files. The scanner prints the exact paths and a hint to add `.ondelan/` to `.gitignore`; it never edits `.gitignore`.
+Default writes `ondelan-scan-report.md` and `.html` into `<scanned project>/.ondelan/` (add `--json` for a JSON file). `--html` / `--md` override those paths. `--format json|sarif|md|html` prints that format on **stdout**; the banner stays on stderr so pipes work. Piped `--format json|sarif` skips files unless you pass `--out`, `--html`, or `--md`. `--no-write` / `--no-report` skip files. After a default scan the CLI prints `Report saved: <path>` for the HTML file. Add `.ondelan/` to `.gitignore`; the scanner never edits `.gitignore`. HTML reports are self-contained (no CDN) so they open offline.
 
 Every finding has severity, evidence (`file:line` or table/policy), why it matters, and a copy-paste fix. Secrets are redacted to a **vendor prefix plus the last 4 characters** (`sk_test_…0000`). The report lists what was **not** checked, including paid human work that is not in this repo.
 

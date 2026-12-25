@@ -241,6 +241,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
         break;
       }
       case "--no-write":
+      case "--no-report":
         opts.noWrite = true;
         break;
       case "--only": {
@@ -326,6 +327,7 @@ Options:
   --fail-on <sev>       Exit 1 at this severity or worse: critical|high|medium|low|none
                         (default: high). none always exits 0 for findings.
   --no-write            Do not write report files (stdout / CI only)
+  --no-report           Alias for --no-write
   init --agent <name>   Write MCP config + agent instruction files (missing files only)
   --agent <name>        cursor|claude|copilot|codex|gemini|all (required with init)
   --dry-run             With init: print paths that would be written; do not create files

@@ -81,6 +81,13 @@
     },
     "notes": { "type": "array", "items": { "type": "string" } },
     "skipped": { "type": "array" },
-    "cta": { "type": "object" }
+    "cta": { "type": "object" },
+    "stats": {
+      "type": "object",
+      "properties": {
+        "files": { "type": "integer" },
+        "durationMs": { "type": "integer" }
+      }
+    }
   }
 }

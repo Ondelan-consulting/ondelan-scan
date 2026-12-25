@@ -4,11 +4,12 @@
 import { resolve } from "node:path";
 import { printBanner } from "./banner.js";
 import { formatCheckList, loadChecks } from "./checks/loader.js";
+import { colorEnabled, isWritableTty } from "./color.js";
 import { runScan } from "./engine.js";
 import { exitCodeFor } from "./exit-code.js";
 import { generateOwnershipToken, parseHttpUrl, proveOwnershipInstructions } from "./ownership.js";
 import { initAgentFiles } from "./init-agent.js";
-import { helpText, parseArgs } from "./parse-args.js";
+import { helpText, parseArgs, type CliOptions, type OutputFormat } from "./parse-args.js";
 import { createProgress, type ProgressStream } from "./progress.js";
 import { redactText } from "./redact.js";
 import { getVersion } from "./version.js";
@@ -25,6 +26,52 @@ export interface CliIo {
 }
 
 const MACHINE = new Set(["json", "sarif", "md", "html", "prompt"]);
+const PIPE_SKIP_FORMATS = new Set<OutputFormat>(["json", "sarif"]);
+const HUMAN_FORMATS = new Set<OutputFormat>(["terminal", "text"]);
+
+/** Skip default report files when piping json/sarif unless the user asked for a path. */
+export function skipDefaultWrites(opts: CliOptions, stdout: NodeJS.WritableStream): boolean {
+  if (opts.noWrite) return false;
+  if (!PIPE_SKIP_FORMATS.has(opts.format)) return false;
+  if (isWritableTty(stdout)) return false;
+  if (opts.outExplicit || opts.htmlFile || opts.mdFile) return false;
+  return true;
+}
+
+function writeScanFooter(
+  io: CliIo,
+  opts: CliOptions,
+  filesWritten: string[],
+  fixBranch: string | undefined,
+  skippedForPipe: boolean,
+): void {
+  if (filesWritten.length) {
+    const html = filesWritten.find((f) => /\.html$/i.test(f));
+    if (html) {
+      io.stderr.write(`\nReport saved: ${html}  (open in browser; pass --no-write to skip)\n`);
+      const others = filesWritten.filter((f) => f !== html);
+      if (others.length) {
+        io.stderr.write(`Also wrote:\n${others.map((f) => `  ${f}`).join("\n")}\n`);
+      }
+    } else {
+      io.stderr.write(`\nWrote:\n${filesWritten.map((f) => `  ${f}`).join("\n")}\n`);
+    }
+    if (filesWritten.some((f) => f.replace(/\\/g, "/").includes("/.ondelan/"))) {
+      io.stderr.write(
+        "Add .ondelan/ to .gitignore to keep reports out of git. The scanner does not edit .gitignore.\n",
+      );
+    }
+    if (fixBranch) {
+      io.stderr.write(`Local fix branch: ${fixBranch} (not pushed)\n`);
+    }
+    return;
+  }
+  if (opts.noWrite) {
+    io.stderr.write("\nNo report files written (--no-write).\n");
+  } else if (skippedForPipe || MACHINE.has(opts.format)) {
+    io.stderr.write("\nNo report files written (stdout format only).\n");
+  }
+}
 
 export async function runCli(argv: string[], io: CliIo = process): Promise<number> {
   let opts;
@@ -100,6 +147,10 @@ export async function runCli(argv: string[], io: CliIo = process): Promise<numbe
 
   printBanner(io.stderr);
   const env = io.env ?? process.env;
+  const skippedForPipe = skipDefaultWrites(opts, io.stdout);
+  const scanOpts = skippedForPipe ? { ...opts, noWrite: true } : opts;
+  const color =
+    HUMAN_FORMATS.has(opts.format) && colorEnabled(env, isWritableTty(io.stdout));
   const progress = createProgress({
     enabled: true,
     stream: io.stderr,
@@ -109,23 +160,9 @@ export async function runCli(argv: string[], io: CliIo = process): Promise<numbe
     attachSignals: io.stderr === process.stderr,
   });
   try {
-    const result = await runScan(opts, { progress });
+    const result = await runScan(scanOpts, { progress, color });
     io.stdout.write(result.stdout.endsWith("\n") ? result.stdout : `${result.stdout}\n`);
-    if (result.filesWritten.length) {
-      io.stderr.write(`\nWrote:\n${result.filesWritten.map((f) => `  ${f}`).join("\n")}\n`);
-      if (result.filesWritten.some((f) => f.replace(/\\/g, "/").includes("/.ondelan/"))) {
-        io.stderr.write(
-          "Add .ondelan/ to .gitignore to keep reports out of git. The scanner does not edit .gitignore.\n",
-        );
-      }
-      if (result.fixBranch) {
-        io.stderr.write(`Local fix branch: ${result.fixBranch} (not pushed)\n`);
-      }
-    } else if (opts.noWrite) {
-      io.stderr.write("\nNo report files written (--no-write).\n");
-    } else if (MACHINE.has(opts.format)) {
-      io.stderr.write("\nNo report files written (stdout format only).\n");
-    }
+    writeScanFooter(io, opts, result.filesWritten, result.fixBranch, skippedForPipe);
     return exitCodeFor(result.report, opts.failOn);
   } catch (err) {
     io.stderr.write(`${fail(err)}\n`);

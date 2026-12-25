@@ -62,7 +62,7 @@ npx ondelan-scan --active --url https://YOUR_PROJECT.supabase.co --i-own-this --
 
 ## Reports
 
-Default writes `ondelan-scan-report.md` and `.html` into `<project>/.ondelan/` (and `.json` with `--json`). `--html` / `--md` override those paths. `--no-write` skips files. Secrets and connection strings are redacted to a vendor prefix plus the last 4 characters. Every report lists what was **not** checked, including paid human work that is not in this package.
+Default writes `ondelan-scan-report.md` and `.html` into `<project>/.ondelan/` (and `.json` with `--json`). `--html` / `--md` override those paths. Piped `--format json|sarif` skips files unless you pass `--out`, `--html`, or `--md`. `--no-write` / `--no-report` skip files. The CLI prints `Report saved: <path>` for the HTML file. HTML reports are self-contained (no CDN). Secrets and connection strings are redacted to a vendor prefix plus the last 4 characters. Every report lists what was **not** checked, including paid human work that is not in this package.
 
 ## Human review
 
