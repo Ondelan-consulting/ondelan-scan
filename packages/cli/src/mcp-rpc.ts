@@ -42,7 +42,7 @@ export async function handleMcp(rpc: Rpc): Promise<void> {
       id,
       result: {
         protocolVersion: "2024-11-05",
-        serverInfo: { name: "ondelan-scan", version: "0.2.0" },
+        serverInfo: { name: "ondelan-scan", version: "0.2.1" },
         capabilities: { tools: {} },
       },
     });
