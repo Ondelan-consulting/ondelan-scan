@@ -19,7 +19,7 @@ export const PAID_REVIEW_ITEMS: PaidOffering[] = [
   },
   {
     id: "paid-ai-fixes-reviewed",
-    title: "AI-written fixes reviewed by Jean",
+    title: "Human-reviewed AI-written fixes",
     reason: "CLI --fix emits deterministic templates labelled suggested, unreviewed. Human-signed patches are a paid review.",
   },
   {

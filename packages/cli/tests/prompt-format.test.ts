@@ -24,7 +24,8 @@ describe("--format prompt", () => {
     expect(result.stdout).not.toMatch(/sk_test_FAKE0000000000000000000000000000/);
     expect(result.stdout).toMatch(/sk_test_…/);
     expect(result.stdout.toLowerCase()).not.toMatch(/your app is secure/);
-    expect(result.stdout).toContain("https://ondelan.com/security-review/");
+    expect(result.stdout).toContain("Built by Ondelan Conseil");
+    expect(result.stdout).not.toContain("buy.stripe.com");
     expect(findingIdFor(result.report.findings[0]!, 0)).toMatch(/^f1:/);
   });
 

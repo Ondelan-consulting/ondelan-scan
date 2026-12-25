@@ -18,7 +18,7 @@
     <text x="24" y="242" fill="#a8b4ad">    evidence: supabase/migrations/001.sql:6</text>
     <text x="24" y="274">A clean report means: no issues found by these checks.</text>
     <text x="24" y="294">It does not mean the app is secure.</text>
-    <text x="24" y="326" fill="#d9b875">Get a human-signed AI Security Review in 48h, with fixes, $149 USD</text>
+    <text x="24" y="326" fill="#d9b875">Built by Ondelan Conseil · ondelan.com</text>
   </g>
   <rect x="0" y="0" width="720" height="420" rx="10" fill="none" stroke="#d9b875" stroke-opacity="0.35"/>
 </svg>

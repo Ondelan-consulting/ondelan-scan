@@ -62,7 +62,7 @@ describe("slopsquat distance", () => {
 describe("paid catalog", () => {
   it("lists paid work that is not in the repo", () => {
     expect(PAID_REVIEW_ITEMS.some((p) => p.id === "paid-cross-user-idor")).toBe(true);
-    expect(PAID_REVIEW_ITEMS.some((p) => /Jean/i.test(p.title + p.reason))).toBe(true);
+    expect(PAID_REVIEW_ITEMS.some((p) => /Jean/i.test(p.title + p.reason))).toBe(false);
   });
 });
 
@@ -97,6 +97,7 @@ describe("report paid section", () => {
     const result = await runScan(baseOpts(dir, { out: dir, json: true }));
     expect(result.report.paidReview.length).toBeGreaterThan(3);
     expect(result.terminal).toMatch(/available in the paid review/i);
-    expect(result.terminal).toMatch(/Get a human-signed AI Security Review/);
+    expect(result.terminal).toMatch(/Built by Ondelan Conseil/);
+    expect(result.terminal).not.toMatch(/buy\.stripe\.com/);
   });
 });

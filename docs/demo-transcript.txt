@@ -32,7 +32,7 @@ Not checked:
 
 Not checked / available in the paid review:
   - Two-account cross-user / IDOR verification (S2, S7)
-  - AI-written fixes reviewed by Jean
+  - Human-reviewed AI-written fixes
   - Stripe logic review (S12 paid)
   - LLM cost-abuse review (S13 paid)
   - Prompt-injection test review (S14 paid)
@@ -42,16 +42,11 @@ Not checked / available in the paid review:
 Paste-ready prompt for any chat AI: pass --format prompt
   You are patching MY repo. Apply only the copy-paste fixes above. Do not push. Do not apply SQL to production. Label every change suggested, unreviewed.
 
-## Next step
+## Built by Ondelan Conseil
 
-**Get a human-signed AI Security Review in 48h, with fixes, $149 USD**
+Ondelan Conseil builds production web and AI apps, runs security and architecture audits, and provides technical consulting.
 
-https://ondelan.com/security-review/
-
-Also available:
-
-- $29 Supabase/Stripe/LLM Security Kit: https://buy.stripe.com/fZu00ifQN6d5c4Ngsqfw403
-- $499 48-hour audit: https://buy.stripe.com/7sY28q8olcBtgl3gsqfw401
+https://ondelan.com · hello@ondelan.com
 
 Ondelan Conseil (Quebec). These checks are not a guarantee of security.
 

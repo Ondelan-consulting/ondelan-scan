@@ -70,7 +70,7 @@ npx ondelan-scan --list-checks
 
 MCP (read-only local scan): \`npx ondelan-scan-mcp\`. Tools: \`scan_project\`, \`explain_finding\`, \`get_fix_prompt\`. Do not pass live-database or active-probe flags through MCP.
 
-Human-signed review (paid, outside this tool): ${CTA.primary.url}
+${CTA.heading}. ${CTA.blurb} ${CTA.site} · ${CTA.email}
 `;
 
 const POINTER = `Follow the Ondelan Scan section in AGENTS.md. Scan only projects the user owns. Do not claim the app is secure. Do not auto-apply scanner patches unless the user explicitly asked for \`--fix\` or \`--fix-commit\`. Paste-ready prompt: \`npx ondelan-scan --format prompt --no-write\`.

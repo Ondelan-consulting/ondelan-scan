@@ -95,8 +95,9 @@ describe("reports", () => {
     expect(result.filesWritten.some((f) => f.endsWith(".md"))).toBe(true);
     expect(result.filesWritten.some((f) => f.endsWith(".html"))).toBe(true);
     expect(result.filesWritten.some((f) => f.endsWith(".json"))).toBe(true);
-    expect(result.terminal).toMatch(/Get a human-signed AI Security Review/);
-    expect(result.terminal).toMatch(/ondelan\.com\/security-review\//);
+    expect(result.terminal).toMatch(/Built by Ondelan Conseil/);
+    expect(result.terminal).toMatch(/ondelan\.com/);
+    expect(result.terminal).not.toMatch(/buy\.stripe\.com/);
     expect(result.terminal).not.toMatch(/is secure|is safe|your app is secure/i);
     const md = result.report.findings[0];
     expect(md?.evidence).toMatch(/\.sql:\d+/);
