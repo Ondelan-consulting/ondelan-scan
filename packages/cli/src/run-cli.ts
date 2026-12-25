@@ -9,6 +9,7 @@ import { exitCodeFor } from "./exit-code.js";
 import { generateOwnershipToken, parseHttpUrl, proveOwnershipInstructions } from "./ownership.js";
 import { initAgentFiles } from "./init-agent.js";
 import { helpText, parseArgs } from "./parse-args.js";
+import { createProgress, type ProgressStream } from "./progress.js";
 import { redactText } from "./redact.js";
 import { getVersion } from "./version.js";
 
@@ -19,7 +20,7 @@ function fail(err: unknown): string {
 
 export interface CliIo {
   stdout: NodeJS.WritableStream;
-  stderr: NodeJS.WritableStream;
+  stderr: ProgressStream;
   env?: NodeJS.ProcessEnv;
 }
 
@@ -98,8 +99,17 @@ export async function runCli(argv: string[], io: CliIo = process): Promise<numbe
   }
 
   printBanner(io.stderr);
+  const env = io.env ?? process.env;
+  const progress = createProgress({
+    enabled: true,
+    stream: io.stderr,
+    env,
+    quiet: opts.quiet,
+    format: opts.format,
+    attachSignals: io.stderr === process.stderr,
+  });
   try {
-    const result = await runScan(opts);
+    const result = await runScan(opts, { progress });
     io.stdout.write(result.stdout.endsWith("\n") ? result.stdout : `${result.stdout}\n`);
     if (result.filesWritten.length) {
       io.stderr.write(`\nWrote:\n${result.filesWritten.map((f) => `  ${f}`).join("\n")}\n`);
@@ -121,6 +131,8 @@ export async function runCli(argv: string[], io: CliIo = process): Promise<numbe
     io.stderr.write(`${fail(err)}\n`);
     const code = err && typeof err === "object" && "exitCode" in err ? Number((err as { exitCode: number }).exitCode) : 2;
     return Number.isFinite(code) && code > 0 ? code : 2;
+  } finally {
+    progress.finish();
   }
 }
 

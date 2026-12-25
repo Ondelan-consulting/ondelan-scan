@@ -32,6 +32,13 @@ export interface WalkLimits {
   maxFileBytes: number;
 }
 
+export interface IndexOptions extends Partial<WalkLimits> {
+  /** Count of indexed files only. Never a path or file body. */
+  onIndexed?: (count: number) => void;
+  /** Return a skip reason to not index a file or not descend into a directory. */
+  skipPath?: (relPath: string, type: "file" | "dir") => string | undefined;
+}
+
 export const DEFAULT_MAX_FILES = 8000;
 export const DEFAULT_MAX_BYTES = 50 * 1024 * 1024;
 export const DEFAULT_MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -57,7 +64,11 @@ export class ScanPathError extends Error {
   }
 }
 
-const SKIP_DIRS = new Set([
+/**
+ * Prune these before readdir of their children. `dist` / `build` / `out` and
+ * `.next/static` are NOT skipped: client bundles are where leaked `sk_` keys show up.
+ */
+export const SKIP_DIRS = new Set([
   "node_modules",
   ".git",
   "coverage",
@@ -76,6 +87,21 @@ const SKIP_DIRS = new Set([
   ".expo",
   ".vercel",
   ".output",
+  "__pycache__",
+  "Pods",
+  "DerivedData",
+  "bower_components",
+  ".parcel-cache",
+  ".vite",
+  ".nyc_output",
+  ".mypy_cache",
+  ".pytest_cache",
+  ".ruff_cache",
+  ".tox",
+  "jspm_packages",
+  ".gradle",
+  ".yarn",
+  "site-packages",
 ]);
 
 const SKIP_FILES = new Set([
@@ -86,6 +112,15 @@ const SKIP_FILES = new Set([
   "package-lock.json",
   "yarn.lock",
   "pnpm-lock.yaml",
+  "Cargo.lock",
+  "poetry.lock",
+  "composer.lock",
+  "Gemfile.lock",
+  "bun.lock",
+  "bun.lockb",
+  "go.sum",
+  "Pipfile.lock",
+  "uv.lock",
 ]);
 
 const TEXT_EXT = new Set([
@@ -187,6 +222,8 @@ export function classify(relPath: string, content: string): FileKind {
   const norm = relPath.split(sep).join("/");
   const base = norm.split("/").pop() ?? "";
 
+  if (/\.min\.(js|mjs|cjs)$/i.test(base) || /\.bundle\.js$/i.test(base)) return "bundle";
+
   if (/(^|\/)supabase\/migrations\/.+\.sql$/i.test(norm)) return "migration";
   if (base.startsWith(".env") || base === ".env") return "env";
   if (
@@ -230,6 +267,8 @@ export function classify(relPath: string, content: string): FileKind {
 function shouldIndexFile(name: string): boolean {
   if (SKIP_FILES.has(name)) return false;
   if (name.startsWith("ondelan-scan-report.")) return false;
+  if (name.endsWith(".map")) return false;
+  if (/\.min\.css$/i.test(name)) return false;
   const ext = extOf(name);
   const isEnv = name === ".env" || name.startsWith(".env.");
   const specialName =
@@ -239,10 +278,10 @@ function shouldIndexFile(name: string): boolean {
     name.endsWith(".rules") ||
     name === "settings.json" ||
     name === "settings.local.json";
-  return TEXT_EXT.has(ext) || isEnv || name.endsWith(".map") || specialName;
+  return TEXT_EXT.has(ext) || isEnv || specialName;
 }
 
-export async function indexProject(root: string, limits: Partial<WalkLimits> = {}): Promise<ProjectIndex> {
+export async function indexProject(root: string, limits: IndexOptions = {}): Promise<ProjectIndex> {
   const maxFiles = limits.maxFiles ?? DEFAULT_MAX_FILES;
   const maxBytes = limits.maxBytes ?? DEFAULT_MAX_BYTES;
   const maxFileBytes = limits.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
@@ -288,6 +327,7 @@ export async function indexProject(root: string, limits: Partial<WalkLimits> = {
       skip(abs, "scan truncated (--max-bytes)");
       return;
     }
+    limits.onIndexed?.(files.length + 1);
     let content: string;
     try {
       content = await readFile(abs, "utf8");
@@ -337,9 +377,15 @@ export async function indexProject(root: string, limits: Partial<WalkLimits> = {
       if (truncated) break;
       const abs = join(dir, entry.name);
       let isLink = entry.isSymbolicLink();
-      if (!isLink) {
+      let isDir = entry.isDirectory();
+      let isFile = entry.isFile();
+      // Dirent is enough on local disks. lstat only when the type is unknown.
+      if (!isLink && !isDir && !isFile) {
         try {
-          isLink = (await lstat(abs)).isSymbolicLink();
+          const st = await lstat(abs);
+          isLink = st.isSymbolicLink();
+          isDir = st.isDirectory();
+          isFile = st.isFile();
         } catch {
           skip(abs, "unreadable");
           continue;
@@ -356,11 +402,21 @@ export async function indexProject(root: string, limits: Partial<WalkLimits> = {
         }
         if (followed.isDirectory()) {
           if (SKIP_DIRS.has(entry.name)) continue;
+          const dirSkip = limits.skipPath?.(relOf(abs), "dir");
+          if (dirSkip) {
+            skip(abs, dirSkip);
+            continue;
+          }
           await walk(abs);
           continue;
         }
         if (followed.isFile()) {
           if (!shouldIndexFile(entry.name)) continue;
+          const fileSkip = limits.skipPath?.(relOf(abs), "file");
+          if (fileSkip) {
+            skip(abs, fileSkip);
+            continue;
+          }
           let targetReal: string;
           try {
             targetReal = await realpath(abs);
@@ -377,18 +433,29 @@ export async function indexProject(root: string, limits: Partial<WalkLimits> = {
         continue;
       }
 
-      if (entry.isDirectory()) {
+      if (isDir) {
         if (SKIP_DIRS.has(entry.name)) continue;
+        const dirSkip = limits.skipPath?.(relOf(abs), "dir");
+        if (dirSkip) {
+          skip(abs, dirSkip);
+          continue;
+        }
         if (entry.name === ".next") {
+          // Client leak surface only. Compiled `.next/server` is not shipped to the browser;
+          // source is still scanned. `.next/cache` and the rest are skipped.
           await walk(join(abs, "static"));
-          await walk(join(abs, "server"));
           continue;
         }
         await walk(abs);
         continue;
       }
-      if (!entry.isFile()) continue;
+      if (!isFile) continue;
       if (!shouldIndexFile(entry.name)) continue;
+      const fileSkip = limits.skipPath?.(relOf(abs), "file");
+      if (fileSkip) {
+        skip(abs, fileSkip);
+        continue;
+      }
       await addFile(abs);
     }
   }

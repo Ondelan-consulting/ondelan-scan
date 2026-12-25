@@ -101,10 +101,16 @@ export function isSupabaseSecretKey(value: string): boolean {
   return false;
 }
 
+/** Cheap reject: most source files contain none of these prefixes. */
+const SECRET_PREFIX =
+  /sk_|rk_|whsec_|gsk_|sb_secret_|sbp_|ghp_|github_pat_|AKIA|xox[bpas]-|AIza|postgres(?:ql)?:\/\/|mysql:\/\/|mongodb(?:\+srv)?:\/\/|eyJ/;
+
 export function matchSecrets(content: string): SecretHit[] {
+  if (!SECRET_PREFIX.test(content)) return [];
   const hits: SecretHit[] = [];
   for (const spec of SECRET_SPECS) {
-    const re = new RegExp(spec.js.source, "g");
+    const re = spec.js;
+    re.lastIndex = 0;
     let m: RegExpExecArray | null;
     while ((m = re.exec(content)) !== null) {
       const value = m[0];

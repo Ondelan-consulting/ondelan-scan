@@ -19,7 +19,15 @@ import type { CliOptions } from "./parse-args.js";
 import { redactDeep, redactText } from "./redact.js";
 import { PAID_REVIEW_ITEMS } from "./paid.js";
 import { initSqlParser } from "./checks/_shared/sql.js";
-import { evidenceLine, evidencePath, inlineIgnoreFor, loadScanIgnore, matchingIgnore } from "./ignore.js";
+import {
+  evidenceLine,
+  evidencePath,
+  inlineIgnoreFor,
+  loadScanIgnore,
+  matchingDirIgnore,
+  matchingIgnore,
+} from "./ignore.js";
+import { trackFileIteration, type ScanProgress } from "./progress.js";
 
 function labelUnreviewed(fix: string): string {
   if (/suggested,\s*unreviewed/i.test(fix)) return fix;
@@ -90,20 +98,32 @@ function reasonForSkip(check: Check, opts: { db: boolean; active: boolean }): st
   return undefined;
 }
 
-export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] } = {}): Promise<RunResult> {
+export async function runScan(
+  opts: CliOptions,
+  extras: { extraChecks?: Check[]; progress?: ScanProgress } = {},
+): Promise<RunResult> {
+  const progress = extras.progress;
+  progress?.update({ phase: "walking", current: 0 });
   const root = assertProjectRoot(opts.path);
   const outDir = resolve(opts.out);
-  const checks = [...(await loadChecks()), ...(extras.extraChecks ?? [])];
-  await initSqlParser();
   const ignoreRules = [
     ...loadScanIgnore(root),
     ...opts.exclude.map((glob) => ({ glob, reason: "CLI --exclude" })),
   ];
+  const skipPath = (relPath: string, type: "file" | "dir"): string | undefined => {
+    const rel = relPath.replace(/\\/g, "/");
+    const hit = type === "dir" ? matchingDirIgnore(rel, ignoreRules) : matchingIgnore(rel, ignoreRules);
+    return hit ? `ignored (${hit.reason})` : undefined;
+  };
+  const checksPromise = loadChecks().then((c) => [...c, ...(extras.extraChecks ?? [])]);
   const indexed = await indexProject(root, {
     maxFiles: opts.maxFiles,
     maxBytes: opts.maxBytes,
     maxFileBytes: opts.maxFileBytes,
+    onIndexed: progress ? (n) => progress.update({ phase: "walking", current: n }) : undefined,
+    skipPath,
   });
+  const checks = await checksPromise;
   const skipped = [...indexed.skipped];
   const files = indexed.files.filter((f) => {
     const hit = matchingIgnore(f.relPath.replace(/\\/g, "/"), ignoreRules);
@@ -111,6 +131,10 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
     skipped.push({ relPath: f.relPath.replace(/\\/g, "/"), reason: `ignored (${hit.reason})` });
     return false;
   });
+  const hasSql = files.some(
+    (f) => f.kind === "migration" || f.relPath.replace(/\\/g, "/").endsWith(".sql"),
+  );
+  if (hasSql) await initSqlParser();
 
   const notChecked: NotChecked[] = [];
   const checked: string[] = [];
@@ -165,24 +189,64 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
     };
   }
 
+  const checkTotal = checks.length;
+  const fileCount = files.length;
+  const workTotal = Math.max(checkTotal * Math.max(fileCount, 1), 1);
+  let checkIndex = 0;
+  let currentCheckId = "";
+  progress?.update({
+    phase: "checking",
+    current: 0,
+    total: workTotal,
+    filesCurrent: 0,
+    filesTotal: fileCount,
+  });
+
+  const scanFiles = trackFileIteration(files, (i, n) => {
+    progress?.update({
+      phase: "checking",
+      current: checkIndex * Math.max(n, 1) + i,
+      total: workTotal,
+      filesCurrent: i,
+      filesTotal: n,
+      checkId: currentCheckId,
+    });
+  });
+
+  const tickCheck = (check: Check) => {
+    checkIndex += 1;
+    progress?.update({
+      phase: "checking",
+      current: checkIndex * Math.max(fileCount, 1),
+      total: workTotal,
+      filesCurrent: fileCount,
+      filesTotal: fileCount,
+      checkId: check.meta.id,
+    });
+  };
+
   const runOne = async (check: Check) => {
+    currentCheckId = check.meta.id;
     if (opts.only.length && !opts.only.includes(check.meta.id)) {
       notChecked.push({ checkId: check.meta.id, reason: "not selected (--only)" });
+      tickCheck(check);
       return;
     }
     if (opts.skip.includes(check.meta.id)) {
       notChecked.push({ checkId: check.meta.id, reason: "skipped (--skip)" });
+      tickCheck(check);
       return;
     }
     const skip = reasonForSkip(check, { db: Boolean(opts.db), active: Boolean(active) });
     if (skip) {
       notChecked.push({ checkId: check.meta.id, reason: skip });
+      tickCheck(check);
       return;
     }
     try {
       const found = await check.detect({
         root,
-        files,
+        files: scanFiles,
         db,
         active,
         online: opts.online,
@@ -224,7 +288,7 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
       checked.push(check.meta.id);
       if (kept.length && check.suggestFix) {
         try {
-          patches.push(...check.suggestFix(kept, { root, files, db, active, online: opts.online }));
+          patches.push(...check.suggestFix(kept, { root, files: scanFiles, db, active, online: opts.online }));
         } catch (err) {
           const msg = redactText(err instanceof Error ? err.message : String(err));
           notChecked.push({ checkId: `${check.meta.id}:fix`, reason: `suggestFix failed: ${msg}` });
@@ -233,6 +297,8 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
     } catch (err) {
       const msg = redactText(err instanceof Error ? err.message : String(err));
       notChecked.push({ checkId: check.meta.id, reason: `check failed (isolated): ${msg}` });
+    } finally {
+      tickCheck(check);
     }
   };
 
@@ -265,6 +331,8 @@ export async function runScan(opts: CliOptions, extras: { extraChecks?: Check[] 
   } else {
     await execute();
   }
+
+  progress?.update({ phase: "finishing" });
 
   const rlsIds = new Set(["supabase-migration-rls", "supabase-policy-too-broad", "live-db-rls"]);
   const rlsFindings = findings.filter((f) => rlsIds.has(f.checkId));

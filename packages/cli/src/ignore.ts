@@ -42,6 +42,19 @@ export function matchingIgnore(relPath: string, rules: IgnoreRule[]): IgnoreRule
   return rules.find((r) => matchGlob(n, r.glob) || (r.glob.endsWith("/**") && matchGlob(n, `${r.glob}*`)));
 }
 
+/** Directory prune only for explicit prefix globs. A star-star glob must not skip the whole tree. */
+export function matchingDirIgnore(relDir: string, rules: IgnoreRule[]): IgnoreRule | undefined {
+  const n = relDir.replace(/\\/g, "/").replace(/\/$/, "");
+  if (!n || n === ".") return undefined;
+  const base = n.split("/").pop() ?? n;
+  return rules.find((r) => {
+    const g = r.glob.replace(/\\/g, "/").replace(/\/$/, "");
+    if (g === n || g === `${n}/**` || g === `${n}/**/*`) return true;
+    if (g === `**/${base}` || g === `**/${base}/**` || g === `**/${base}/**/*`) return true;
+    return false;
+  });
+}
+
 export function evidencePath(evidence: string): string {
   const cut = evidence.split(" (commit")[0] ?? evidence;
   const idx = cut.lastIndexOf(":");
