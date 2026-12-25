@@ -86,8 +86,8 @@ jobs:
           fi
           test -f /tmp/scan-out/ondelan-scan-report.md
           test -f /tmp/scan-out/ondelan-scan-report.html
-          grep -q "Get a human-signed AI Security Review" /tmp/scan-out/ondelan-scan-report.md
-          grep -q "ondelan.com/security-review/" /tmp/scan-out/ondelan-scan-report.md
+          grep -q "Built by Ondelan Conseil" /tmp/scan-out/ondelan-scan-report.md
+          grep -q "https://ondelan.com" /tmp/scan-out/ondelan-scan-report.md
           grep -q "available in the paid review" /tmp/scan-out/ondelan-scan-report.md
           grep -qi "only scan" /tmp/scan-out/ondelan-scan-report.md
           if grep -Ei 'is now secure|your app is secure|your app is safe' /tmp/scan-out/ondelan-scan-report.md; then
