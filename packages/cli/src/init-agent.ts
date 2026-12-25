@@ -64,7 +64,7 @@ npx ondelan-scan --fix
 npx ondelan-scan --list-checks
 \`\`\`
 
-Not yet on npm: use from source (\`node packages/cli/dist/cli.js\` and \`node packages/mcp/dist/index.js\`).
+\`ondelan-scan\` is on npm (\`npx ondelan-scan\`). \`ondelan-scan-mcp\` is not yet on npm: use from source (\`node packages/mcp/dist/index.js\`).
 
 \`--fix\` prints suggested, unreviewed patches and does not change git. Do not auto-apply patches unless the user passed \`--fix\` or \`--fix-commit\` explicitly. Never push. Never apply SQL.
 

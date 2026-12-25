@@ -92,8 +92,7 @@ describe("Round 5 docs", () => {
 
     const landing = readFileSync(join(repoRoot, "apps/web/index.html"), "utf8");
     expect(landing).toContain("Ondelan-consulting/ondelan-scan@v0");
-    expect(landing).toContain("Before the npm release: build from source");
-    expect(landing).toContain("https://github.com/Ondelan-consulting/ondelan-scan#from-source");
+    expect(landing).not.toContain("Before the npm release");
 
     const launch = readFileSync(join(repoRoot, "docs/LAUNCH.md"), "utf8");
     expect(launch).toContain("git tag v0.1.0");

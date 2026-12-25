@@ -136,7 +136,7 @@ describe("N3 run-from-source", () => {
     expect(readme).toMatch(/node packages\/cli\/dist\/cli\.js/);
     expect(readme).not.toMatch(/npx --yes github:/);
     expect(readme).not.toMatch(/npx github:/);
-    expect(readme).toMatch(/Until this package is on npm/);
+    expect(readme).not.toMatch(/Until this package is on npm/);
     expect(existsSync(join(repoRoot, "bin/ondelan-scan.mjs"))).toBe(true);
   });
 });

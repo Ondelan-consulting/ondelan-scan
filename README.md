@@ -21,7 +21,7 @@ npx ondelan-scan --path ./your-app --no-write
 
 That prints a terminal report and exits `1` if any **critical** or **high** finding exists (`--fail-on high` is the default). `--no-write` keeps the working tree clean.
 
-Until this package is on npm, build from source (`npx ondelan-scan` is the published CLI name):
+`npx ondelan-scan` is the published CLI. To build from source instead:
 
 ## From source
 
@@ -113,7 +113,7 @@ npx ondelan-scan --online                       # npm registry 404s (optional)
 npx ondelan-scan --fail-on none                 # report only; always exit 0 for findings
 ```
 
-Until npm publish, from source: `node packages/cli/dist/cli.js` (see [From source](#from-source) above).
+Optional, from source: `node packages/cli/dist/cli.js` (see [From source](#from-source) above).
 
 `--active` sends GET/HEAD only to an origin you prove you own (`--db` match or `/.well-known/ondelan-scan.txt`) plus `--i-own-this`. No writes. No brute force.
 
