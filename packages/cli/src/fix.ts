@@ -3,22 +3,14 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { isGitRepo, runGit } from "./git.js";
 import type { PatchFile } from "./checks/types.js";
 import { redactText } from "./redact.js";
 
-function git(cwd: string, args: string[]): { status: number; stdout: string; stderr: string } {
-  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
-  return {
-    status: r.status ?? 1,
-    stdout: r.stdout ?? "",
-    stderr: r.stderr ?? "",
-  };
-}
+export { isGitRepo } from "./git.js";
 
-export function isGitRepo(cwd: string): boolean {
-  const r = git(cwd, ["rev-parse", "--is-inside-work-tree"]);
-  return r.status === 0 && r.stdout.trim() === "true";
+function git(cwd: string, args: string[]): { status: number; stdout: string; stderr: string } {
+  return runGit(args, { cwd, kind: "write" });
 }
 
 export function renderPatches(patches: PatchFile[]): string {

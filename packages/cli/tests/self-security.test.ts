@@ -99,6 +99,12 @@ describe("zero network by default", () => {
         if (spec === "pg" && rel !== "db.ts") {
           offenders.push(`${rel} imports pg (live-db opt-in lives in db.ts)`);
         }
+        if (
+          (spec === "child_process" || spec === "node:child_process") &&
+          rel !== "git.ts"
+        ) {
+          offenders.push(`${rel} imports ${spec}; git subprocesses belong in git.ts`);
+        }
       }
       if (/(^|[^\w.])fetch\s*\(/.test(text) && rel !== "net.ts") {
         offenders.push(`${rel} calls fetch( directly; use net.fetch`);

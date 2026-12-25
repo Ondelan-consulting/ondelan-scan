@@ -7,6 +7,7 @@ import type { ActiveTarget, Check, DbQuery, Finding, PatchFile } from "./checks/
 import { loadChecks } from "./checks/loader.js";
 import { withReadOnlyDb } from "./db.js";
 import { applyFixesLocalBranch, FIX_COMMIT_NOTICE, renderPatches } from "./fix.js";
+import { clearGitRepoCache } from "./git.js";
 import { rlsHardeningFix } from "./fix/templates.js";
 import { net } from "./net.js";
 import { activeConsentBanner, proveOwnership } from "./ownership.js";
@@ -104,6 +105,7 @@ export async function runScan(
 ): Promise<RunResult> {
   const progress = extras.progress;
   progress?.update({ phase: "walking", current: 0 });
+  clearGitRepoCache();
   const root = assertProjectRoot(opts.path);
   const outDir = resolve(opts.out);
   const ignoreRules = [
