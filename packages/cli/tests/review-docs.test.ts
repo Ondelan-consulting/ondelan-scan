@@ -20,7 +20,10 @@ describe("Round 5 docs", () => {
     expect(readme).toMatch(/actions\/workflows\/ci\.yml\/badge\.svg/);
     expect(readme).toMatch(/OpenSSF Scorecard/);
     expect(readme).toContain("https://ondelan.com/scan/");
-    expect(readme).toContain("https://ondelan.com/security-review/");
+    expect(readme).toContain("## Built by Ondelan Conseil");
+    expect(readme).toContain("https://ondelan.com");
+    expect(readme).not.toContain("buy.stripe.com");
+    expect(readme.toLowerCase()).not.toContain("lead magnet");
     expect(readme).not.toMatch(["jr", "king", "365"].join(""));
     expect(readme.toLowerCase()).not.toMatch(/your app is secure/);
     expect(readme.toLowerCase()).not.toMatch(/is now secure/);

@@ -64,13 +64,9 @@ npx ondelan-scan --active --url https://YOUR_PROJECT.supabase.co --i-own-this --
 
 Default writes `ondelan-scan-report.md` and `.html` into `<project>/.ondelan/` (and `.json` with `--json`). `--html` / `--md` override those paths. Piped `--format json|sarif` skips files unless you pass `--out`, `--html`, or `--md`. `--no-write` / `--no-report` skip files. The CLI prints `Report saved: <path>` for the HTML file. HTML reports are self-contained (no CDN). Secrets and connection strings are redacted to a vendor prefix plus the last 4 characters. Every report lists what was **not** checked, including paid human work that is not in this package.
 
-## Human review
+## Built by Ondelan Conseil
 
-The scanner is a lead magnet, not a product tier. Two-account IDOR, Jean-reviewed fixes, Stripe logic / LLM cost-abuse / prompt-injection test review, hosted scans, and signed reports are **not** in this package.
-
-- **Get a human-signed AI Security Review in 48h, with fixes, $149 USD**: https://ondelan.com/security-review/
-- $29 Supabase/Stripe/LLM Security Kit: https://buy.stripe.com/fZu00ifQN6d5c4Ngsqfw403
-- $499 48-hour audit: https://buy.stripe.com/7sY28q8olcBtgl3gsqfw401
+Ondelan Conseil builds production web and AI apps, runs security and architecture audits, and provides technical consulting. [ondelan.com](https://ondelan.com) · [hello@ondelan.com](mailto:hello@ondelan.com)
 
 ## Contribute a check
 

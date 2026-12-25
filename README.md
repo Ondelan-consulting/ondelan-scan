@@ -78,8 +78,11 @@ CRITICAL  [supabase-policy-too-broad] Policy open_write on public.profiles is al
     Why it matters: Policy "open_write" on public.profiles (roles: public) uses WITH CHECK (true).
       Fix: Replace true with a predicate tied to (SELECT auth.uid()).
 
-Get a human-signed AI Security Review in 48h, with fixes, $149 USD
-https://ondelan.com/security-review/
+## Built by Ondelan Conseil
+
+Ondelan Conseil builds production web and AI apps, runs security and architecture audits, and provides technical consulting.
+
+https://ondelan.com · hello@ondelan.com
 ```
 
 A test runs this fixture and asserts the README listing count matches a real scan.
@@ -168,11 +171,9 @@ These checks are a static (plus optional read-only DB / owned HTTP) pass over a 
 - A missing / unreadable `--path` exits `2`. Unreadable files inside a project are skipped (listed with `--verbose`).
 - Symlinked directories are followed only when the real path stays inside the project root; cycles and escapes are skipped.
 
-## Human review (paid, outside this repo)
+## Built by Ondelan Conseil
 
-- **Get a human-signed AI Security Review in 48h, with fixes, $149 USD**: https://ondelan.com/security-review/
-- $29 Supabase/Stripe/LLM Security Kit: https://buy.stripe.com/fZu00ifQN6d5c4Ngsqfw403
-- $499 48-hour audit: https://buy.stripe.com/7sY28q8olcBtgl3gsqfw401
+Ondelan Conseil builds production web and AI apps, runs security and architecture audits, and provides technical consulting. [ondelan.com](https://ondelan.com) · [hello@ondelan.com](mailto:hello@ondelan.com)
 
 ## Repo map
 

@@ -2,18 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export const CTA = {
-  primary: {
-    title: "Get a human-signed AI Security Review in 48h, with fixes, $149 USD",
-    url: "https://ondelan.com/security-review/",
-  },
-  kit: {
-    title: "$29 Supabase/Stripe/LLM Security Kit",
-    url: "https://buy.stripe.com/fZu00ifQN6d5c4Ngsqfw403",
-  },
-  audit: {
-    title: "$499 48-hour audit",
-    url: "https://buy.stripe.com/7sY28q8olcBtgl3gsqfw401",
-  },
+  heading: "Built by Ondelan Conseil",
+  blurb:
+    "Ondelan Conseil builds production web and AI apps, runs security and architecture audits, and provides technical consulting.",
   site: "https://ondelan.com",
   scanSite: "https://ondelan.com/scan/",
   email: "hello@ondelan.com",
@@ -21,16 +12,11 @@ export const CTA = {
 
 export function ctaMarkdown(): string {
   return [
-    "## Next step",
+    `## ${CTA.heading}`,
     "",
-    `**${CTA.primary.title}**`,
+    CTA.blurb,
     "",
-    CTA.primary.url,
-    "",
-    "Also available:",
-    "",
-    `- ${CTA.kit.title}: ${CTA.kit.url}`,
-    `- ${CTA.audit.title}: ${CTA.audit.url}`,
+    `${CTA.site} · ${CTA.email}`,
     "",
     "Ondelan Conseil (Quebec). These checks are not a guarantee of security.",
   ].join("\n");

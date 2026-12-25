@@ -227,11 +227,9 @@ export const htmlReporter: Reporter = {
       ${report.paidReview.map((p) => `<li><strong>${esc(p.title)}</strong> (<code>${esc(p.id)}</code>): ${esc(p.reason)}</li>`).join("\n")}
     </ul>
     <section class="cta">
-      <h2>Get a human-signed review</h2>
-      <p>${esc(CTA.primary.title)}</p>
-      <p><a class="button" href="${esc(CTA.primary.url)}">Start the $149 review</a></p>
-      <p class="muted"><a href="${esc(CTA.kit.url)}">${esc(CTA.kit.title)}</a><br />
-      <a href="${esc(CTA.audit.url)}">${esc(CTA.audit.title)}</a></p>
+      <h2>${esc(CTA.heading)}</h2>
+      <p>${esc(CTA.blurb)}</p>
+      <p class="muted"><a href="${esc(CTA.site)}">ondelan.com</a> · <a href="mailto:${esc(CTA.email)}">${esc(CTA.email)}</a></p>
     </section>
   </main>
   <footer>

@@ -72,8 +72,8 @@ export function renderFixPrompt(report: ScanReport, only?: Finding[]): string {
   lines.push("");
   lines.push(DISCLAIMER);
   lines.push("");
-  lines.push(`If I want a human-signed review with fixes: ${CTA.primary.title}`);
-  lines.push(CTA.primary.url);
+  lines.push(`${CTA.heading}. ${CTA.blurb}`);
+  lines.push(`${CTA.site} · ${CTA.email}`);
   lines.push("");
   return lines.join("\n");
 }

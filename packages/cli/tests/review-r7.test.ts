@@ -48,7 +48,9 @@ describe("Round 7 integrations", () => {
     const html = readFileSync(join(repoRoot, "apps/web/index.html"), "utf8");
     expect(html).toMatch(/Use it in your AI editor/);
     expect(html).toContain("docs/integrations.md");
-    expect(html).toContain("https://ondelan.com/security-review/");
+    expect(html).toContain("Built by Ondelan Conseil");
+    expect(html).not.toContain("buy.stripe.com");
+    expect(html.toLowerCase()).not.toContain("lead magnet");
     expect(html).not.toMatch(forbidden);
   });
 
