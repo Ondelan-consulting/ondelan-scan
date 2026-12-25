@@ -6,7 +6,18 @@ Ondelan Scan is a **local** scanner. Run it only against projects and databases 
 
 If a scan finds nothing, the correct wording is: **no issues found by these checks**.
 
-Default mode makes **no network calls** and sends **no telemetry**. Network happens only with `--db` (read-only Postgres), proven-owned `--active`, or `--online` npm registry GETs.
+## Security & Network Model
+
+Default `npx ondelan-scan` is **100% offline**. Zero network requests, zero telemetry, zero data leaves your machine.
+
+Network access (`fetch`) runs only when you opt in:
+
+- `--online`: npm/PyPI package existence checks for slopsquatting
+- `--active`: read-only ownership proof and anon probe of an origin you own
+
+Live Postgres inspection (`--db` / `--db-env`) is also opt-in. It requires the optional `pg` package (`npm install pg`). Default offline scans never import or load `pg`.
+
+`git` is invoked only with `shell: false`, a stripped environment (no inherited tokens such as `GITHUB_TOKEN` or `STRIPE_SECRET_KEY`), explicit timeouts, and `-c core.fsmonitor=false -c core.hooksPath=/dev/null` so scanning an untrusted repository cannot run fsmonitor or git hooks. That is how the scanner inspects `.git` history and tracked secret files.
 
 ## Reporting a vulnerability in Ondelan Scan
 

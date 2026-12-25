@@ -1,10 +1,9 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
-import { spawnSync } from "node:child_process";
 import { redactText } from "../../redact.js";
 import { gitHistoryPattern, matchSecrets } from "../../secrets.js";
-import { isGitRepo } from "../../fix.js";
+import { isGitRepo, runGit } from "../../git.js";
 import { finding, type Check, type Finding } from "../types.js";
 
 const check: Check = {
@@ -26,17 +25,13 @@ const check: Check = {
   },
   async detect(ctx) {
     if (!isGitRepo(ctx.root)) return [];
-    const list = spawnSync("git", ["rev-list", "--all", "--max-count=200"], {
-      cwd: ctx.root,
-      encoding: "utf8",
-    });
+    const list = runGit(["rev-list", "--all", "--max-count=200"], { cwd: ctx.root, kind: "read" });
     if (list.status !== 0) return [];
     const commits = list.stdout.split("\n").map((s) => s.trim()).filter(Boolean);
     if (!commits.length) return [];
-    const gre = spawnSync("git", ["grep", "-I", "-n", "-E", gitHistoryPattern(), ...commits], {
+    const gre = runGit(["grep", "-I", "-n", "-E", gitHistoryPattern(), ...commits], {
       cwd: ctx.root,
-      encoding: "utf8",
-      maxBuffer: 8_000_000,
+      kind: "grep",
     });
     const findings: Finding[] = [];
     const seen = new Set<string>();

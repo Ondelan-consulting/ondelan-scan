@@ -24,6 +24,22 @@ describe("Round 5 docs", () => {
     expect(readme).not.toMatch(["jr", "king", "365"].join(""));
     expect(readme.toLowerCase()).not.toMatch(/your app is secure/);
     expect(readme.toLowerCase()).not.toMatch(/is now secure/);
+    expect(readme).toMatch(/## Security & Network Model/);
+    expect(readme).toMatch(/100% offline/);
+    expect(readme).toMatch(/shell: false/);
+    expect(readme).toMatch(/core\.fsmonitor=false/);
+    expect(readme).toMatch(/core\.hooksPath=\/dev\/null/);
+    expect(readme).toMatch(/optional `pg` package/);
+  });
+
+  it("SECURITY.md documents the offline-by-default network model and git lockdown", () => {
+    const security = readFileSync(join(repoRoot, "SECURITY.md"), "utf8");
+    expect(security).toMatch(/## Security & Network Model/);
+    expect(security).toMatch(/100% offline/);
+    expect(security).toMatch(/shell: false/);
+    expect(security).toMatch(/core\.fsmonitor=false/);
+    expect(security).toMatch(/optional `pg` package/);
+    expect(security).not.toMatch(/telemetry\.ondelan/);
   });
 
   it("ships a reproducible terminal SVG and HTML report SVG", () => {

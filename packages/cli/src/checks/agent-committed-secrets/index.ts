@@ -1,32 +1,24 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
-import { spawnSync } from "node:child_process";
 import { evidence } from "../../walk.js";
-import { isGitRepo } from "../../fix.js";
+import { gitCheckIgnore, gitLsFiles, isGitRepo } from "../../git.js";
 import { redactSecret } from "../../redact.js";
 import { matchSecrets } from "../../secrets.js";
 import { finding, type Check, type Finding } from "../types.js";
 
 const AGENT_PATH = /(^|\/)(\.claude|\.cursor|\.env)(\/|$|\.)/i;
 
-function gitTracked(root: string, rel: string): boolean {
-  if (!isGitRepo(root)) return false;
-  const r = spawnSync("git", ["ls-files", "--error-unmatch", "--", rel], { cwd: root, encoding: "utf8" });
-  return r.status === 0;
-}
-
-function gitIgnored(root: string, rel: string, ignoreText: string): boolean {
-  if (isGitRepo(root)) {
-    const r = spawnSync("git", ["check-ignore", "-q", "--", rel], { cwd: root });
-    if (r.status === 0) return true;
-    if (r.status === 1) return false;
-  }
+function fallbackIgnored(rel: string, ignoreText: string): boolean {
   const base = rel.replace(/\\/g, "/").split("/").pop() ?? rel;
   if (base.startsWith(".env") && /(^|[\n/])\.env/m.test(ignoreText)) return true;
   if (rel.replace(/\\/g, "/").includes(".claude/") && /(^|[\n/])\.claude/m.test(ignoreText)) return true;
   if (rel.replace(/\\/g, "/").includes(".cursor/") && /(^|[\n/])\.cursor/m.test(ignoreText)) return true;
   return false;
+}
+
+function isCandidate(rel: string, kind: string): boolean {
+  return AGENT_PATH.test(rel) || kind === "env";
 }
 
 const check: Check = {
@@ -72,14 +64,19 @@ const check: Check = {
       );
     }
 
-    for (const file of ctx.files) {
+    const candidates = ctx.files.filter((file) => isCandidate(file.relPath.replace(/\\/g, "/"), file.kind));
+    const rels = candidates.map((file) => file.relPath.replace(/\\/g, "/"));
+    const inGit = isGitRepo(ctx.root);
+    const tracked = inGit ? gitLsFiles(ctx.root, rels) : new Set<string>();
+    const ignoreProbe = inGit ? gitCheckIgnore(ctx.root, rels) : { ok: false, ignored: new Set<string>() };
+
+    for (const file of candidates) {
       const rel = file.relPath.replace(/\\/g, "/");
-      if (!AGENT_PATH.test(rel) && file.kind !== "env") continue;
-      const ignored = gitIgnored(ctx.root, rel, ignoreText);
-      const tracked = gitTracked(ctx.root, rel);
+      const ignored = ignoreProbe.ok ? ignoreProbe.ignored.has(rel) : fallbackIgnored(rel, ignoreText);
+      const isTracked = tracked.has(rel);
       const secrets = matchSecrets(file.content);
 
-      if (ignored && !tracked) continue;
+      if (ignored && !isTracked) continue;
 
       for (const hit of secrets) {
         findings.push(
@@ -93,7 +90,7 @@ const check: Check = {
         );
       }
 
-      if (tracked && secrets.length > 0) {
+      if (isTracked && secrets.length > 0) {
         findings.push(
           finding(check.meta, {
             ruleId: "tracked-secret-path",

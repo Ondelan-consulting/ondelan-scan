@@ -88,11 +88,35 @@ function sslFor(connectionString: string): boolean | { rejectUnauthorized: boole
   return undefined;
 }
 
+export const PG_REQUIRED_MESSAGE =
+  "Live database mode (--db) requires the optional 'pg' package. Install it with: npm install pg";
+
+export function isMissingModuleError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const code = (err as { code?: string }).code;
+  return code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND";
+}
+
+export function missingOptionalPgError(err: unknown): Error | undefined {
+  if (!isMissingModuleError(err)) return undefined;
+  return new Error(PG_REQUIRED_MESSAGE);
+}
+
+/** Test seam: default scans must never call this. --db uses it once. */
+export const pgIo = {
+  importPg: () => import("pg"),
+};
+
 export async function withReadOnlyDb<T>(
   connectionString: string,
   fn: (db: DbQuery) => Promise<T>,
 ): Promise<T> {
-  const pg = await import("pg");
+  let pg: Awaited<ReturnType<(typeof pgIo)["importPg"]>>;
+  try {
+    pg = await pgIo.importPg();
+  } catch (err) {
+    throw missingOptionalPgError(err) ?? err;
+  }
   const Client = pg.default.Client;
   const ssl = sslFor(connectionString);
   const client = new Client({
