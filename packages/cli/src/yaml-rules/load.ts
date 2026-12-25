@@ -38,20 +38,25 @@ function toCheck(rule: YamlRule): Check {
     skill: rule.skill || undefined,
     references: rule.source_url ? [{ title: rule.source_title || rule.skill, url: rule.source_url }] : [],
   };
+  const compiled = rule.patterns.flatMap((pat) => {
+    if (!pat.regex) return [];
+    try {
+      const flags = pat.flags?.includes("g") ? pat.flags : `${pat.flags ?? ""}g`;
+      return [{ glob: pat.glob, message: pat.message, re: new RegExp(pat.regex, flags) }];
+    } catch {
+      return [];
+    }
+  });
   const check: Check = {
     meta,
     async detect(ctx) {
       const findings: Finding[] = [];
       for (const file of ctx.files) {
-        for (const pat of rule.patterns) {
+        if (file.kind === "bundle") continue;
+        for (const pat of compiled) {
           if (!matchGlob(file.relPath, pat.glob)) continue;
-          if (!pat.regex) continue;
-          let re: RegExp;
-          try {
-            re = new RegExp(pat.regex, pat.flags?.includes("g") ? pat.flags : `${pat.flags ?? ""}g`);
-          } catch {
-            continue;
-          }
+          const re = pat.re;
+          re.lastIndex = 0;
           let m: RegExpExecArray | null;
           while ((m = re.exec(file.content)) !== null) {
             findings.push(

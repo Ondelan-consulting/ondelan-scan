@@ -34,7 +34,10 @@ function flattenExport(mod: Record<string, unknown>): Check[] {
   });
 }
 
+let cachedChecks: Check[] | undefined;
+
 export async function loadChecks(): Promise<Check[]> {
+  if (cachedChecks) return cachedChecks;
   const here = dirname(fileURLToPath(import.meta.url));
   const entries = await readdir(here, { withFileTypes: true });
   const checks: Check[] = [];
@@ -68,6 +71,7 @@ export async function loadChecks(): Promise<Check[]> {
   }
 
   checks.sort((a, b) => a.meta.id.localeCompare(b.meta.id));
+  cachedChecks = checks;
   return checks;
 }
 

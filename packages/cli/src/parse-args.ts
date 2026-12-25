@@ -36,6 +36,8 @@ export interface CliOptions {
   proveOwnership: boolean;
   online: boolean;
   verbose: boolean;
+  /** Suppress the scan progress bar. */
+  quiet: boolean;
   format: OutputFormat;
   failOn: FailOn;
   /** Do not write report files (stdout only). */
@@ -108,6 +110,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     proveOwnership: false,
     online: false,
     verbose: false,
+    quiet: false,
     format: "terminal",
     failOn: DEFAULT_FAIL_ON,
     noWrite: false,
@@ -219,6 +222,10 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
         break;
       case "--verbose":
         opts.verbose = true;
+        break;
+      case "-q":
+      case "--quiet":
+        opts.quiet = true;
         break;
       case "--format": {
         const r = takeValue(argv, i, "--format");
@@ -339,6 +346,7 @@ Options:
   --prove-ownership     Generate a well-known token for --url
   --online              Allow read-only npm registry lookups (slopsquat existence)
   --verbose             List skipped paths (unreadable files, escaped/cyclic symlinks)
+  -q, --quiet           Suppress the scan progress bar
   -h, --help            Show this help
   -v, --version         Print version
 

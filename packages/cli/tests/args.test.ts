@@ -31,6 +31,12 @@ describe("parseArgs", () => {
     expect(() => parseArgs(["--telemetry"], {})).toThrow(/Unknown flag/);
   });
 
+  it("parses -q / --quiet", () => {
+    expect(parseArgs(["--quiet"], {}).quiet).toBe(true);
+    expect(parseArgs(["-q"], {}).quiet).toBe(true);
+    expect(parseArgs([], {}).quiet).toBe(false);
+  });
+
   it("parses init --agent and --format prompt", () => {
     const o = parseArgs(["init", "--agent", "all", "--format", "prompt"], {});
     expect(o.init).toBe(true);
