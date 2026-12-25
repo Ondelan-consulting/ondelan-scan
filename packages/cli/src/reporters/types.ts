@@ -16,6 +16,11 @@ export interface SuppressedFinding {
   source: "inSource" | "config";
 }
 
+export interface ScanStats {
+  files: number;
+  durationMs: number;
+}
+
 export interface ScanReport {
   generatedAt: string;
   tool: { name: string; version: string };
@@ -33,13 +38,19 @@ export interface ScanReport {
   summary: Record<Severity, number> & { total: number };
   notes: string[];
   skipped: { relPath: string; reason: string }[];
+  stats?: ScanStats;
+}
+
+export interface RenderOptions {
+  /** Terminal reporter only. JSON/SARIF/md/html/prompt ignore this. */
+  color?: boolean;
 }
 
 export interface Reporter {
   id: string;
   /** File extension without dot, or "stdout" */
   filename?: string;
-  render(report: ScanReport): string;
+  render(report: ScanReport, options?: RenderOptions): string;
 }
 
 export const EMPTY_SUMMARY = (): ScanReport["summary"] => ({

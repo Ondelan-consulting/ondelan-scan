@@ -113,6 +113,8 @@ describe("createProgress TTY", () => {
     expect(colorEnabled({ FORCE_COLOR: "0" }, true)).toBe(false);
     expect(colorEnabled({ FORCE_COLOR: "1" }, false)).toBe(true);
     expect(colorEnabled({}, true)).toBe(true);
+    expect(colorEnabled({ TERM: "dumb" }, true)).toBe(false);
+    expect(colorEnabled({ TERM: "dumb", FORCE_COLOR: "1" }, false)).toBe(true);
   });
 
   it("emits zero bytes when non-TTY, CI, quiet, or disabled", () => {

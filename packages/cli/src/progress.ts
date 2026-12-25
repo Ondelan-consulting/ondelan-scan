@@ -1,6 +1,10 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
+import { colorEnabled, stripAnsi as stripAnsiCodes } from "./color.js";
+
+export { colorEnabled } from "./color.js";
+
 /**
  * Opt-in TTY progress for the CLI entrypoint. Library and MCP callers must not
  * construct this unless they explicitly want a progress line; `runScan` is a
@@ -70,13 +74,6 @@ export function envFlagOn(value: string | undefined): boolean {
   return value !== "0" && value.toLowerCase() !== "false";
 }
 
-export function colorEnabled(env: NodeJS.ProcessEnv, isTTY: boolean): boolean {
-  if (env.NO_COLOR !== undefined && env.NO_COLOR !== "") return false;
-  if (env.FORCE_COLOR === "0") return false;
-  if (env.FORCE_COLOR !== undefined && env.FORCE_COLOR !== "") return true;
-  return isTTY;
-}
-
 export function shouldRenderProgress(opts: {
   enabled?: boolean;
   isTTY?: boolean;
@@ -97,11 +94,8 @@ function clamp(n: number, lo: number, hi: number): number {
   return Math.max(lo, Math.min(hi, n));
 }
 
-const ESC = "\u001b";
-const ANSI_CSI = new RegExp(`${ESC}\\[[0-9;]*[A-Za-z]`, "g");
-
 function stripAnsi(s: string): string {
-  return s.replace(ANSI_CSI, "");
+  return stripAnsiCodes(s);
 }
 
 function bar(ratio: number, color: boolean, inner = BAR_INNER): string {
@@ -219,8 +213,9 @@ class TtyProgress implements ScanProgress {
 
   finish(): void {
     if (this.closed) return;
-    this.closed = true;
     this.clearTimer();
+    if (this.pending) this.flush();
+    this.closed = true;
     this.detach();
     if (this.painted) {
       this.opts.stream.write(CLEAR);

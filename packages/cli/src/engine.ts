@@ -100,9 +100,10 @@ function reasonForSkip(check: Check, opts: { db: boolean; active: boolean }): st
 
 export async function runScan(
   opts: CliOptions,
-  extras: { extraChecks?: Check[]; progress?: ScanProgress } = {},
+  extras: { extraChecks?: Check[]; progress?: ScanProgress; color?: boolean } = {},
 ): Promise<RunResult> {
   const progress = extras.progress;
+  const startedAt = Date.now();
   progress?.update({ phase: "walking", current: 0 });
   const root = assertProjectRoot(opts.path);
   const outDir = resolve(opts.out);
@@ -350,6 +351,10 @@ export async function runScan(
       active: Boolean(active),
       activeOrigin: active?.origin,
     },
+    stats: {
+      files: files.length,
+      durationMs: Date.now() - startedAt,
+    },
     findings: findings.map((f) => ({
       ...f,
       title: redactText(f.title),
@@ -393,7 +398,8 @@ export async function runScan(
   const rendered = new Map<string, string>();
 
   for (const r of reporters) {
-    const body = redactText(r.render(redactDeep(report)));
+    const color = r.id === "terminal" && extras.color === true;
+    const body = redactText(r.render(redactDeep(report), { color }));
     rendered.set(r.id, body);
     if (r.id === "terminal") {
       terminal = patchDump ? `${body}\n${patchDump}` : body;
