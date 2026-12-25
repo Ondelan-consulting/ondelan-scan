@@ -51,15 +51,17 @@ describe("R7c version fields match", () => {
 });
 
 describe("R7c init AGENTS.md from-source note", () => {
-  it("generated AGENTS.md includes the not-yet-on-npm from-source note", () => {
-    expect(AGENTS_SECTION).toMatch(/not yet on npm/i);
+  it("generated AGENTS.md says ondelan-scan is on npm and ondelan-scan-mcp is from-source", () => {
+    expect(AGENTS_SECTION).toMatch(/`ondelan-scan` is on npm/);
+    expect(AGENTS_SECTION).toMatch(/`ondelan-scan-mcp` is not yet on npm/i);
     expect(AGENTS_SECTION).toMatch(/use from source/i);
-    expect(AGENTS_SECTION).toContain("node packages/cli/dist/cli.js");
+    expect(AGENTS_SECTION).not.toContain("node packages/cli/dist/cli.js");
     expect(AGENTS_SECTION).toContain("node packages/mcp/dist/index.js");
     const dir = tmp("r7c-agents-");
     initAgentFiles({ root: dir, agent: "cursor", dryRun: false });
     const written = readFileSync(join(dir, "AGENTS.md"), "utf8");
-    expect(written).toMatch(/not yet on npm/i);
+    expect(written).toMatch(/`ondelan-scan` is on npm/);
+    expect(written).toMatch(/`ondelan-scan-mcp` is not yet on npm/i);
     expect(written).toMatch(/use from source/i);
     expect(written).toContain("node packages/mcp/dist/index.js");
   });
