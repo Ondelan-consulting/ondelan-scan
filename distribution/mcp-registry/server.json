@@ -3,7 +3,7 @@
   "name": "io.github.Ondelan-consulting/ondelan-scan",
   "title": "Ondelan Scan",
   "description": "Local scanner for vibe-coded apps on Supabase, Stripe, and LLM APIs.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "websiteUrl": "https://ondelan.com/scan/",
   "repository": {
     "url": "https://github.com/Ondelan-consulting/ondelan-scan",
@@ -15,7 +15,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "ondelan-scan-mcp",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "transport": {
         "type": "stdio"
       }
