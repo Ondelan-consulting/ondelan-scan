@@ -81,6 +81,11 @@ describe("B6 clean-app and self-scan", () => {
 
   it("B6: scanning this repo with .ondelan-scanignore yields zero findings", async () => {
     const result = await runScan(baseOpts(repoRoot, { out: mkdtempSync(join(tmpdir(), "self-out-")) }));
+    // Vitest on Node 20 crashes with Map.groupBy when pretty-printing the
+    // assertion, which swallows the custom message. Log first so CI is never blind.
+    if (result.report.findings.length > 0) {
+      console.error(JSON.stringify(result.report.findings));
+    }
     expect(result.report.findings, JSON.stringify(result.report.findings.slice(0, 20), null, 2)).toHaveLength(0);
   });
 });

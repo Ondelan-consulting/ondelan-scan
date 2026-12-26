@@ -58,7 +58,8 @@ export function loadScanIgnore(root: string): IgnoreRule[] {
 }
 
 export function matchingIgnore(relPath: string, rules: IgnoreRule[]): IgnoreRule | undefined {
-  const n = relPath.replace(/\\/g, "/");
+  let n = relPath.replace(/\\/g, "/").trim();
+  if (n.startsWith("./")) n = n.slice(2);
   return rules.find((r) => matchGlob(n, r.glob) || (r.glob.endsWith("/**") && matchGlob(n, `${r.glob}*`)));
 }
 

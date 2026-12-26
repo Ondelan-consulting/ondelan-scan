@@ -7,7 +7,51 @@ import { isGitRepo, runGit } from "../../git.js";
 import { loadScanIgnore, matchingIgnore } from "../../ignore.js";
 import { finding, type Check, type Finding } from "../types.js";
 
-const GREP_LINE = /^(HEAD|[0-9a-f]{7,40}):(.+?):(\d+):(.*)$/i;
+/** `sha:path:line:text` when grepping several commits; `path:line:text` on a single-tree / shallow clone. */
+const GREP_WITH_REV = /^(HEAD|[0-9a-f]{7,40}):(.+?):(\d+):(.*)$/i;
+const GREP_NO_REV = /^(.+?):(\d+):(.*)$/;
+
+function normalizeGitPath(p: string): string {
+  let n = p.replace(/\\/g, "/").trim();
+  if (n.length >= 2 && n.startsWith('"') && n.endsWith('"')) {
+    n = n
+      .slice(1, -1)
+      .replace(/\\"/g, '"')
+      .replace(/\\\\/g, "\\");
+  }
+  if (n.startsWith("./")) n = n.slice(2);
+  return n;
+}
+
+function parseGrepLine(
+  line: string,
+  headSha: string,
+): { commit: string; file: string; ln: string; raw: string } | undefined {
+  const withRev = GREP_WITH_REV.exec(line);
+  if (withRev) {
+    return {
+      commit: withRev[1] ?? "",
+      file: normalizeGitPath(withRev[2] ?? ""),
+      ln: withRev[3] ?? "?",
+      raw: (withRev[4] ?? "").trim(),
+    };
+  }
+  const noRev = GREP_NO_REV.exec(line);
+  if (!noRev) return undefined;
+  return {
+    commit: headSha || "HEAD",
+    file: normalizeGitPath(noRev[1] ?? ""),
+    ln: noRev[2] ?? "?",
+    raw: (noRev[3] ?? "").trim(),
+  };
+}
+
+function isHeadCommit(commit: string, headSha: string): boolean {
+  if (!commit) return false;
+  if (commit === "HEAD") return true;
+  if (!headSha) return false;
+  return commit === headSha || headSha.startsWith(commit) || commit.startsWith(headSha);
+}
 
 const check: Check = {
   meta: {
@@ -28,12 +72,18 @@ const check: Check = {
   },
   async detect(ctx) {
     if (!isGitRepo(ctx.root)) return [];
-    const list = runGit(["rev-list", "--all", "--max-count=200"], { cwd: ctx.root, kind: "read" });
+    // HEAD plus local branches. Not `--all`: GitHub Actions `fetch-depth: 0`
+    // populates refs/remotes/origin/* and tags for every open PR, so a sibling
+    // branch's fixture keys would fail this repo's self-scan.
+    const list = runGit(["rev-list", "--max-count=200", "HEAD", "--branches"], {
+      cwd: ctx.root,
+      kind: "read",
+    });
     if (list.status !== 0) return [];
-    const commits = list.stdout.split("\n").map((s) => s.trim()).filter(Boolean);
+    const commits = [...new Set(list.stdout.split("\n").map((s) => s.trim()).filter(Boolean))];
     if (!commits.length) return [];
     const pattern = gitHistoryPattern();
-    const gre = runGit(["grep", "-I", "-n", "-E", "-e", pattern, ...commits], {
+    const gre = runGit(["grep", "-I", "-n", "--full-name", "-E", "-e", pattern, ...commits], {
       cwd: ctx.root,
       kind: "grep",
     });
@@ -43,16 +93,11 @@ const check: Check = {
     const parsed: { commit: string; file: string; ln: string; raw: string }[] = [];
     for (const line of (gre.stdout || "").split("\n")) {
       if (!line) continue;
-      const m = GREP_LINE.exec(line);
-      if (!m) continue;
-      const commit = m[1] ?? "";
-      const file = (m[2] ?? "").replace(/\\/g, "/");
-      const ln = m[3] ?? "?";
-      const raw = (m[4] ?? "").trim();
-      parsed.push({ commit, file, ln, raw });
-      const isHead = Boolean(headSha) && (commit === headSha || headSha.startsWith(commit) || commit.startsWith(headSha));
-      if (isHead) {
-        for (const hit of matchSecrets(raw)) headValues.add(hit.value);
+      const row = parseGrepLine(line, headSha);
+      if (!row) continue;
+      parsed.push(row);
+      if (isHeadCommit(row.commit, headSha)) {
+        for (const hit of matchSecrets(row.raw)) headValues.add(hit.value);
       }
     }
     const findings: Finding[] = [];
