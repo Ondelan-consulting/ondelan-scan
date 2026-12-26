@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { redactText } from "../../redact.js";
-import { gitHistoryPattern, matchSecrets } from "../../secrets.js";
+import { gitHistoryPattern, isLocalDevUrl, isPlaceholderSecret, matchSecrets } from "../../secrets.js";
 import { isGitRepo, runGit } from "../../git.js";
 import { finding, type Check, type Finding } from "../types.js";
 
@@ -42,7 +42,8 @@ const check: Check = {
       const file = parts[1] ?? "";
       const ln = parts[2] ?? "?";
       const raw = parts.slice(3).join(":").trim();
-      const hits = matchSecrets(raw);
+      if (isLocalDevUrl(raw)) continue;
+      const hits = matchSecrets(raw).filter((h) => !isPlaceholderSecret(h.value) && !isLocalDevUrl(h.value));
       if (!hits.length) continue;
       const fp = `${file}:${hits[0]?.id ?? "secret"}:${hits[0]?.value ?? raw}`;
       if (seen.has(fp)) continue;

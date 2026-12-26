@@ -1,6 +1,7 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
+import type { IndexedFile } from "../../walk.js";
 import { evidence } from "../../walk.js";
 import { contentWithOneImportLevel } from "../_shared/imports.js";
 import { isNonProductionPath } from "../_shared/skip-paths.js";
@@ -16,6 +17,22 @@ function parseDisabledJwt(toml: string): string[] {
     if (/verify_jwt\s*=\s*false/i.test(body)) names.push(m[1]!);
   }
   return names;
+}
+
+function functionEntry(files: IndexedFile[], name: string): IndexedFile | undefined {
+  const prefix = `supabase/functions/${name}/`;
+  return files.find((f) => {
+    const rel = f.relPath.replace(/\\/g, "/");
+    if (isNonProductionPath(rel)) return false;
+    if (!rel.startsWith(prefix) && !rel.includes(`/${prefix}`)) return false;
+    return /\/index\.(ts|tsx|js|jsx|mjs)$/i.test(rel);
+  });
+}
+
+function handlerHasAltAuth(file: IndexedFile | undefined, files: IndexedFile[]): boolean {
+  if (!file) return false;
+  const combined = contentWithOneImportLevel(file, files);
+  return has(combined, AUTH_CHECK) || has(combined, NON_JWT_AUTH);
 }
 
 const check: Check = {
@@ -40,6 +57,8 @@ const check: Check = {
     const disabled = new Set(toml ? parseDisabledJwt(toml.content) : []);
     if (toml) {
       for (const name of disabled) {
+        const entry = functionEntry(ctx.files, name);
+        if (handlerHasAltAuth(entry, ctx.files)) continue;
         const idx = toml.content.search(new RegExp(`\\[functions\\.${name}\\]`));
         findings.push(
           finding(check.meta, {
@@ -65,7 +84,7 @@ const check: Check = {
       const usesService = /SERVICE_ROLE|service_role|sb_secret_/.test(combined);
       const open = disabled.has(name) || /verify_jwt\s*=\s*false/i.test(file.content);
       const authed = has(combined, AUTH_CHECK) || has(combined, NON_JWT_AUTH);
-      if (usesService && (open || !authed)) {
+      if (usesService && !authed) {
         findings.push(
           finding(check.meta, {
             ruleId: "open-service-role-fn",

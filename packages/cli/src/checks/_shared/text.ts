@@ -68,7 +68,21 @@ export function stripCodeComments(src: string): string {
 }
 
 export function hasHttpHandler(content: string): boolean {
-  return /Deno\.serve\s*\(|\bserve\s*\(|export\s+async\s+function\s+(GET|POST|PUT|PATCH|DELETE)/.test(content);
+  return (
+    /Deno\.serve\s*\(/.test(content) ||
+    /\bserve\s*\(/.test(content) ||
+    /export\s+(?:default\s+)?(?:async\s+)?function\s+(?:GET|POST|PUT|PATCH|DELETE|handler)\b/.test(content) ||
+    /export\s+const\s+(?:GET|POST|PUT|PATCH|DELETE)\s*=/.test(content) ||
+    /\b(?:app|router|server)\.(?:get|post|put|patch|delete|use)\s*\(/.test(content)
+  );
+}
+
+/** HTTP endpoints only — not `_shared` libraries, tests, or client/adapters. */
+export function isHttpEndpointFile(relPath: string, content: string): boolean {
+  const n = relPath.replace(/\\/g, "/");
+  if (/(^|\/)_shared\//i.test(n)) return false;
+  if (/\.test\.(ts|tsx|js|jsx|mjs|cjs)$|\.spec\.(ts|tsx|js|jsx|mjs|cjs)$/i.test(n)) return false;
+  return hasHttpHandler(content);
 }
 
 export function projectHas(files: IndexedFile[], re: RegExp): boolean {
@@ -92,7 +106,7 @@ export const AUTH_CHECK =
 
 /** Edge/cron/webhook auth that is not a user JWT. */
 export const NON_JWT_AUTH =
-  /timingSafeEqual|timing_safe_equal|crypto\.subtle\.(?:timingSafeEqual|verify)|x-[\w-]*cron-secret|cron[-_]?secret|CRON_SECRET|verifyStripeSignature|constructEvent(?:Async)?\s*\(|stripe-signature|svix-signature|resendWebhook|validateRequest|twilio.*(?:validat|signature)|verify(?:Twilio|Resend|Svix|Stripe)|verifyOtp|verify_otp|verifyOTP|signedToken|verifySigned|hmac[-_]?sha[-_]?256|HMAC-SHA256/i;
+  /timingSafeEqual|timing_safe_equal|constantTimeEqual|secureCompare|crypto\.subtle\.(?:timingSafeEqual|verify)|x-[\w-]*cron-secret|cron[-_]?secret|CRON_SECRET|verifyStripeSignature|constructEvent(?:Async)?\s*\(|stripe-signature|svix-signature|resendWebhook|validateRequest|twilio.*(?:validat|signature)|verify(?:Twilio|Resend|Svix|Stripe)|verifyOtp|verify_otp|verifyOTP|signedToken|verifySigned|hmac[-_]?sha[-_]?256|HMAC-SHA256/i;
 
 export const GET_SESSION_ONLY = /getSession\s*\(/;
 

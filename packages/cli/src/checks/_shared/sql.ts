@@ -34,6 +34,11 @@ export async function initSqlParser(): Promise<void> {
   }
 }
 
+/** Tests that must exercise the WASM parser should assert this is `libpg-query`. */
+export function sqlParserBackend(): "libpg-query" | "fallback" {
+  return pgq && !pgqFailed ? "libpg-query" : "fallback";
+}
+
 const SKIP_SCHEMAS = new Set([
   "auth",
   "extensions",
@@ -179,12 +184,29 @@ function walkNodes(node: unknown, visit: (n: Record<string, unknown>) => void): 
   for (const v of Object.values(rec)) walkNodes(v, visit);
 }
 
+/**
+ * libpg-query (protobuf JSON) omits proto3 default `false`, so
+ * `USING (false)` is `{ A_Const: { boolval: {} } }` while `true` is
+ * `{ A_Const: { boolval: { boolval: true } } }`.
+ */
+function constBoolValue(c: Record<string, unknown>): boolean | undefined {
+  if (!Object.prototype.hasOwnProperty.call(c, "boolval")) return undefined;
+  const bv = c.boolval;
+  if (bv === true || bv === false) return bv;
+  if (bv && typeof bv === "object") {
+    const inner = (bv as { boolval?: boolean }).boolval;
+    return inner === true;
+  }
+  return false;
+}
+
 function isBoolConst(node: unknown, want: boolean): boolean {
   if (!node || typeof node !== "object") return false;
   const rec = node as Record<string, unknown>;
   const c = rec.A_Const as Record<string, unknown> | undefined;
-  if (c?.boolval && typeof c.boolval === "object" && (c.boolval as { boolval?: boolean }).boolval === want) {
-    return true;
+  if (c) {
+    const v = constBoolValue(c);
+    if (v === want) return true;
   }
   const tc = rec.TypeCast as Record<string, unknown> | undefined;
   if (tc?.arg) return isBoolConst(tc.arg, want);
@@ -563,7 +585,12 @@ function parseFileWithPg(file: IndexedFile): FileAst | undefined {
           const roleList = roleNames(pol.roles);
           const calls = [...funcCallNames(pol.qual), ...funcCallNames(pol.with_check)];
           const hasAuthUid = nodeHasAuthUid(pol.qual) || nodeHasAuthUid(pol.with_check);
-          const fromSrc = predsFromSql(stripSqlComments(file.content), loc);
+          const fromSrc = predsFromSql(file.content, loc, wrap.stmt_len);
+          const using =
+            fromSrc.using || (isFalseConst(pol.qual) ? "false" : isTrueConst(pol.qual) ? "true" : "");
+          const withCheck =
+            fromSrc.withCheck ||
+            (isFalseConst(pol.with_check) ? "false" : isTrueConst(pol.with_check) ? "true" : "");
           ast.policies.push(
             fillPolicyPredicates({
               name: pol.policy_name,
@@ -571,12 +598,12 @@ function parseFileWithPg(file: IndexedFile): FileAst | undefined {
               table: t.name,
               roleList,
               roles: roleList.join(", "),
-              using: fromSrc.using,
-              withCheck: fromSrc.withCheck,
-              usingTrue: isTrueConst(pol.qual) || isAlwaysTrue(fromSrc.using),
-              checkTrue: isTrueConst(pol.with_check) || isAlwaysTrue(fromSrc.withCheck),
-              usingFalse: isFalseConst(pol.qual) || isAlwaysFalse(fromSrc.using),
-              checkFalse: isFalseConst(pol.with_check) || isAlwaysFalse(fromSrc.withCheck),
+              using,
+              withCheck,
+              usingTrue: isTrueConst(pol.qual) || isAlwaysTrue(using),
+              checkTrue: isTrueConst(pol.with_check) || isAlwaysTrue(withCheck),
+              usingFalse: isFalseConst(pol.qual) || isAlwaysFalse(using),
+              checkFalse: isFalseConst(pol.with_check) || isAlwaysFalse(withCheck),
               hasAuthUid,
               hasOwnershipCheck: hasAuthUid || calls.some((n) => isOwnershipHelperName(n)),
               evidence: evidenceOf(file, loc),
@@ -607,8 +634,72 @@ function skipWs(sql: string, i: number): number {
   return i;
 }
 
-function predsFromSql(sql: string, from: number): { using: string; withCheck: string } {
-  const body = sql.slice(Math.max(0, from));
+function statementEnd(sql: string, from: number): number {
+  let i = Math.max(0, from);
+  let depth = 0;
+  let inS = false;
+  let inD = false;
+  let dollar: string | undefined;
+  while (i < sql.length) {
+    const c = sql[i];
+    if (dollar) {
+      if (sql.startsWith(dollar, i)) {
+        i += dollar.length;
+        dollar = undefined;
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+    if (inS) {
+      if (c === "'" && sql[i + 1] === "'") {
+        i += 2;
+        continue;
+      }
+      if (c === "'") inS = false;
+      i += 1;
+      continue;
+    }
+    if (inD) {
+      if (c === '"' && sql[i + 1] === '"') {
+        i += 2;
+        continue;
+      }
+      if (c === '"') inD = false;
+      i += 1;
+      continue;
+    }
+    if (c === "'") {
+      inS = true;
+      i += 1;
+      continue;
+    }
+    if (c === '"') {
+      inD = true;
+      i += 1;
+      continue;
+    }
+    if (c === "$") {
+      const tag = /^(\$[a-zA-Z_]*\$)/.exec(sql.slice(i));
+      if (tag?.[1]) {
+        dollar = tag[1];
+        i += tag[1].length;
+        continue;
+      }
+    }
+    if (c === "(") depth += 1;
+    else if (c === ")") depth = Math.max(0, depth - 1);
+    else if (c === ";" && depth === 0) return i;
+    i += 1;
+  }
+  return sql.length;
+}
+
+/** Extract USING / WITH CHECK from this statement only (never later policies). */
+function predsFromSql(sql: string, from: number, len?: number): { using: string; withCheck: string } {
+  const start = Math.max(0, from);
+  const end = typeof len === "number" && len > 0 ? start + len : statementEnd(sql, start);
+  const body = sql.slice(start, Math.max(start, end));
   const usingIdx = body.search(/\bUSING\s*\(/i);
   const checkIdx = body.search(/\bWITH\s+CHECK\s*\(/i);
   let using = "";

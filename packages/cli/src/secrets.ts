@@ -105,12 +105,20 @@ export function isSupabaseSecretKey(value: string): boolean {
 const SECRET_PREFIX =
   /sk_|rk_|whsec_|gsk_|sb_secret_|sbp_|ghp_|github_pat_|AKIA|xox[bpas]-|AIza|postgres(?:ql)?:\/\/|mysql:\/\/|mongodb(?:\+srv)?:\/\/|eyJ/;
 
+const LOOPBACK_HOST = /127\.0\.0\.1|localhost|::1/i;
+
+/** Local / loopback Postgres URLs used in tests and local Supabase. */
+export function isLocalDevUrl(value: string): boolean {
+  if (!/postgres(?:ql)?:\/\//i.test(value)) return false;
+  return LOOPBACK_HOST.test(value);
+}
+
 /** Obvious placeholders and local-dev URLs are not secrets. */
 export function isPlaceholderSecret(value: string): boolean {
   const v = value.trim();
   if (!v) return true;
+  if (isLocalDevUrl(v)) return true;
   if (/^postgres(?:ql)?:\/\//i.test(v)) {
-    if (/@(127\.0\.0\.1|localhost|\[::1\])[:/?]/i.test(v)) return true;
     if (/^postgres(?:ql)?:\/\/postgres:postgres@/i.test(v)) return true;
   }
   const payload = v.includes("://") ? (v.split("://")[1]?.split("@")[0] ?? v) : v;

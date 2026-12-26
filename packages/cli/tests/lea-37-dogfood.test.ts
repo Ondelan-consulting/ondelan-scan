@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
-import { initSqlParser, parseCreatedTables, parsePolicies, rlsEnabledTables } from "../src/checks/_shared/sql.js";
-import { isPlaceholderSecret, matchSecrets } from "../src/secrets.js";
+import { initSqlParser, parseCreatedTables, parsePolicies, rlsEnabledTables, sqlParserBackend } from "../src/checks/_shared/sql.js";
+import { isLocalDevUrl, isPlaceholderSecret, matchSecrets } from "../src/secrets.js";
 import { rlsHardeningFix, stripeWebhookFix } from "../src/fix/templates.js";
 import { helpText, parseArgs } from "../src/parse-args.js";
 import { renderTerminal } from "../src/reporters/terminal.js";
@@ -465,5 +465,216 @@ describe("LEA-37 CLI grouping, --json write, --help", () => {
     expect(help).toMatch(/reason:/);
     expect(parseArgs(["--json"], {}).jsonExplicit).toBe(true);
     expect(parseArgs(["--format", "json"], {}).jsonExplicit).toBe(false);
+  });
+});
+
+describe("LEA-37 remaining FPs (libpg-query predicates + handlers)", () => {
+  it("libpg-query extracts USING (false) and does not bleed WITH CHECK across policies", async () => {
+    await initSqlParser();
+    expect(sqlParserBackend()).toBe("libpg-query");
+    const files = sqlFiles({
+      "20240101000000_policies.sql": `
+-- long header comment that would shift offsets if predicates were sliced on stripped SQL
+CREATE TABLE public.profiles (id uuid PRIMARY KEY);
+CREATE TABLE public.organization_members (profile_id uuid);
+CREATE TABLE public.stripe_billing_attempts (id uuid);
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.organization_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.stripe_billing_attempts ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "profiles_select_own" ON public.profiles
+  FOR SELECT TO authenticated USING (id = (SELECT auth.uid()));
+CREATE POLICY "profiles_update_own" ON public.profiles
+  FOR UPDATE TO authenticated USING (id = (SELECT auth.uid()));
+CREATE POLICY "stripe_billing_attempts_deny_authenticated" ON public.stripe_billing_attempts
+  FOR ALL TO authenticated USING (false) WITH CHECK (false);
+CREATE POLICY "stripe_billing_attempts_deny_anon" ON public.stripe_billing_attempts
+  FOR ALL TO anon USING (false) WITH CHECK (false);
+CREATE POLICY "assistant_attempts_deny_authenticated" ON public.organization_members
+  FOR ALL TO authenticated USING (false);
+CREATE POLICY "open_insert" ON public.profiles
+  FOR INSERT TO authenticated WITH CHECK (true);
+`,
+    });
+    const policies = parsePolicies(files);
+    const denyAuth = policies.find((p) => p.name === "stripe_billing_attempts_deny_authenticated");
+    expect(denyAuth?.usingFalse, JSON.stringify(denyAuth)).toBe(true);
+    expect(denyAuth?.checkFalse).toBe(true);
+    expect(denyAuth?.usingTrue).toBe(false);
+    const denyAnon = policies.find((p) => p.name === "stripe_billing_attempts_deny_anon");
+    expect(denyAnon?.usingFalse).toBe(true);
+    const helperDeny = policies.find((p) => p.name === "assistant_attempts_deny_authenticated");
+    expect(helperDeny?.usingFalse).toBe(true);
+    const selectOwn = policies.find((p) => p.name === "profiles_select_own");
+    expect(selectOwn?.usingTrue, JSON.stringify(selectOwn)).toBe(false);
+    expect(selectOwn?.checkTrue).toBe(false);
+    expect(selectOwn?.hasAuthUid).toBe(true);
+    const updateOwn = policies.find((p) => p.name === "profiles_update_own");
+    expect(updateOwn?.usingTrue).toBe(false);
+    expect(updateOwn?.checkTrue).toBe(false);
+    const openIns = policies.find((p) => p.name === "open_insert");
+    expect(openIns?.checkTrue).toBe(true);
+
+    const dir = mkdtempSync(join(tmpdir(), "lea37-pgq-"));
+    mkdirSync(join(dir, "supabase/migrations"), { recursive: true });
+    writeFileSync(join(dir, "supabase/migrations/20240101000000_policies.sql"), files[0]!.content);
+    const result = await runScan(baseOpts(dir, { noWrite: true, only: ["supabase-policy-too-broad"] }));
+    const ids = result.report.findings.map((f) => `${f.ruleId}:${f.title}`);
+    expect(ids.filter((s) => /deny_authenticated|deny_anon|profiles_select_own|profiles_update_own/.test(s))).toEqual([]);
+    expect(result.report.findings.some((f) => f.ruleId === "using-true" && /open_insert/.test(f.title))).toBe(true);
+  });
+
+  it("skips verify-jwt-false and open-service-role-fn when 1-level imports authenticate", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "lea37-jwt-import-"));
+    mkdirSync(join(dir, "supabase/functions/assistant-cron"), { recursive: true });
+    mkdirSync(join(dir, "supabase/functions/stripe-webhook"), { recursive: true });
+    mkdirSync(join(dir, "supabase/functions/_shared"), { recursive: true });
+    writeFileSync(
+      join(dir, "supabase/config.toml"),
+      `[functions.assistant-cron]
+verify_jwt = false
+[functions.stripe-webhook]
+verify_jwt = false
+[functions.open-admin]
+verify_jwt = false
+`,
+    );
+    writeFileSync(
+      join(dir, "supabase/functions/_shared/assistantJob.ts"),
+      `export async function handleAssistantJobHttp(req: Request) {
+  const a = req.headers.get("x-assistant-cron-secret") ?? "";
+  const b = Deno.env.get("CRON_SECRET") ?? "";
+  if (a.length !== b.length || !crypto.subtle.timingSafeEqual) return new Response("no", { status: 401 });
+  const admin = Deno.env.get("SERVICE_ROLE_KEY");
+  return new Response(String(admin));
+}
+`,
+    );
+    writeFileSync(
+      join(dir, "supabase/functions/_shared/index.ts"),
+      `export { handleAssistantJobHttp } from "./assistantJob.ts";\n`,
+    );
+    writeFileSync(
+      join(dir, "supabase/functions/assistant-cron/index.ts"),
+      `import { handleAssistantJobHttp } from "../_shared/assistantJob.ts";
+Deno.serve((req) => handleAssistantJobHttp(req));
+`,
+    );
+    writeFileSync(
+      join(dir, "supabase/functions/stripe-webhook/index.ts"),
+      `import { createClient } from "https://esm.sh/@supabase/supabase-js";
+const admin = createClient(Deno.env.get("URL")!, Deno.env.get("SERVICE_ROLE_KEY")!);
+Deno.serve(async (req) => {
+  const signature = req.headers.get("stripe-signature");
+  await verifyStripeSignature(await req.text(), signature);
+  return new Response("ok");
+});
+`,
+    );
+    mkdirSync(join(dir, "supabase/functions/open-admin"), { recursive: true });
+    writeFileSync(
+      join(dir, "supabase/functions/open-admin/index.ts"),
+      `const k = Deno.env.get("SERVICE_ROLE_KEY");
+Deno.serve(() => new Response(String(k)));
+`,
+    );
+    const result = await runScan(baseOpts(dir, { noWrite: true, only: ["edge-verify-jwt"] }));
+    const jwt = result.report.findings.filter((f) => f.checkId === "edge-verify-jwt");
+    expect(jwt.filter((f) => /assistant-cron|stripe-webhook/.test(f.title + f.message + f.evidence))).toEqual([]);
+    expect(jwt.some((f) => f.ruleId === "verify-jwt-false" && /open-admin/.test(f.title))).toBe(true);
+    expect(jwt.some((f) => f.ruleId === "open-service-role-fn" && /open-admin/.test(f.title))).toBe(true);
+  });
+
+  it("does not flag _shared Stripe helpers or test files as webhook handlers", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "lea37-stripe-shared-"));
+    mkdirSync(join(dir, "supabase/functions/_shared"), { recursive: true });
+    mkdirSync(join(dir, "supabase/functions/stripe-webhook"), { recursive: true });
+    writeFileSync(
+      join(dir, "supabase/functions/_shared/stripeWebhookEvents.ts"),
+      `export async function claimStripeEvent(id: string) { return id; }
+export const TYPES = ["checkout.session.completed", "customer.subscription.updated"];
+`,
+    );
+    writeFileSync(
+      join(dir, "supabase/functions/_shared/stripeWebhookEvents.test.ts"),
+      `import { claimStripeEvent } from "./stripeWebhookEvents.ts";
+Deno.test("claim", () => claimStripeEvent("evt_1"));
+`,
+    );
+    writeFileSync(
+      join(dir, "supabase/functions/_shared/studioSeatCap.ts"),
+      `export function onCheckout(event: { type: string }) {
+  if (event.type === "checkout.session.completed") return 1;
+  return 0;
+}
+`,
+    );
+    writeFileSync(
+      join(dir, "supabase/functions/stripe-webhook/index.ts"),
+      `Deno.serve(async (req) => {
+  const signature = req.headers.get("stripe-signature");
+  await verifyStripeSignature(await req.text(), signature);
+  return new Response("ok");
+});
+`,
+    );
+    const result = await runScan(baseOpts(dir, { noWrite: true, only: ["stripe-webhook-signature"] }));
+    const sig = result.report.findings.filter((f) => f.checkId === "stripe-webhook-signature");
+    expect(sig, JSON.stringify(sig, null, 2)).toEqual([]);
+  });
+
+  it("does not flag browser invoke helpers or LLM provider adapters as billing/LLM endpoints", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "lea37-billing-client-"));
+    mkdirSync(join(dir, "src/lib"), { recursive: true });
+    mkdirSync(join(dir, "src/providers"), { recursive: true });
+    mkdirSync(join(dir, "app/api/checkout"), { recursive: true });
+    writeFileSync(
+      join(dir, "src/lib/stripeCheckout.ts"),
+      `export async function createCheckoutSession() {
+  const { data } = await supabase.functions.invoke("create-checkout-session");
+  return data;
+}
+`,
+    );
+    writeFileSync(
+      join(dir, "src/providers/xaiProvider.ts"),
+      `import OpenAI from "openai";
+export async function complete(prompt: string) {
+  const openai = new OpenAI({ baseURL: "https://api.x.ai/v1" });
+  return openai.chat.completions.create({ model: "grok", messages: [{ role: "user", content: prompt }] });
+}
+`,
+    );
+    writeFileSync(
+      join(dir, "app/api/checkout/route.ts"),
+      `export async function POST() {
+  const session = await stripe.checkout.sessions.create({ mode: "payment", line_items: [], success_url: "https://example.com" });
+  return Response.json(session);
+}
+`,
+    );
+    const result = await runScan(baseOpts(dir, { noWrite: true, only: ["missing-auth-billing-llm"] }));
+    const hits = result.report.findings.filter((f) => f.checkId === "missing-auth-billing-llm");
+    expect(hits.some((f) => /stripeCheckout|xaiProvider/.test(f.evidence + f.message))).toBe(false);
+    expect(hits.some((f) => /app\/api\/checkout/.test(f.evidence))).toBe(true);
+  });
+
+  it("does not flag localhost Postgres URLs in secrets-git-history", async () => {
+    expect(isLocalDevUrl("postgres://postgres:postgres@127.0.0.1:54322/postgres")).toBe(true);
+    expect(isPlaceholderSecret("postgres://postgres:postgres@127.0.0.1:54322/postgres")).toBe(true);
+    expect(matchSecrets('const u = "postgres://postgres:postgres@127.0.0.1:54322/postgres";')).toEqual([]);
+
+    const dir = mkdtempSync(join(tmpdir(), "lea37-pg-hist-"));
+    git(dir, ["init"]);
+    git(dir, ["config", "user.email", "dev@example.com"]);
+    git(dir, ["config", "user.name", "Dev"]);
+    mkdirSync(join(dir, "src/lib"), { recursive: true });
+    writeFileSync(
+      join(dir, "src/lib/anonRpcAllowlist.test.ts"),
+      `const url = "postgres://postgres:postgres@127.0.0.1:54322/postgres";\nexport const n = 46;\n`,
+    );
+    git(dir, ["add", "."]);
+    git(dir, ["commit", "-m", "local url"]);
+    const result = await runScan(baseOpts(dir, { noWrite: true, only: ["secrets-git-history"] }));
+    expect(result.report.findings.filter((f) => f.checkId === "secrets-git-history")).toEqual([]);
   });
 });

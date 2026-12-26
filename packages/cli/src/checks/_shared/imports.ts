@@ -49,8 +49,20 @@ function candidateRels(fromRel: string, spec: string): string[] {
   return out;
 }
 
-/** Resolve one level of local `./` / `../` imports. Does not recurse. */
-export function resolveOneLevelImports(file: IndexedFile, files: IndexedFile[]): IndexedFile[] {
+function isReexportBarrel(content: string): boolean {
+  if (!/export\s+(?:\*|\{[^}]*\})\s+from\s*["']/.test(content)) return false;
+  const stripped = content
+    .replace(/\/\*[\s\S]*?\*\//g, " ")
+    .replace(/(^|[^:])\/\/.*$/gm, "$1")
+    .replace(/export\s+\*\s+from\s*["'][^"']+["']\s*;?/g, "")
+    .replace(/export\s+\{[^}]*\}\s+from\s*["'][^"']+["']\s*;?/g, "")
+    .replace(/import\s+[^;]+;?/g, "")
+    .replace(/export\s+type\s+[^;]+;?/g, "")
+    .trim();
+  return stripped.length < 80;
+}
+
+function resolveDirectLocalImports(file: IndexedFile, files: IndexedFile[]): IndexedFile[] {
   const byRel = new Map(files.map((f) => [f.relPath.replace(/\\/g, "/"), f]));
   const out: IndexedFile[] = [];
   const seen = new Set<string>();
@@ -63,6 +75,27 @@ export function resolveOneLevelImports(file: IndexedFile, files: IndexedFile[]):
       seen.add(key);
       out.push(hit);
       break;
+    }
+  }
+  return out;
+}
+
+/**
+ * Resolve one level of local `./` / `../` imports, including named imports
+ * (`import { handleX } from '../_shared/...'`). Barrel re-export files are
+ * unwrapped so the implementing module is visible.
+ */
+export function resolveOneLevelImports(file: IndexedFile, files: IndexedFile[]): IndexedFile[] {
+  const direct = resolveDirectLocalImports(file, files);
+  const out: IndexedFile[] = [...direct];
+  const seen = new Set(direct.map((f) => f.relPath.replace(/\\/g, "/")));
+  for (const hit of direct) {
+    if (!isReexportBarrel(hit.content)) continue;
+    for (const nested of resolveDirectLocalImports(hit, files)) {
+      const key = nested.relPath.replace(/\\/g, "/");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(nested);
     }
   }
   return out;

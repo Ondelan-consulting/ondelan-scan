@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { evidence } from "../../walk.js";
+import { isNonProductionPath } from "../_shared/skip-paths.js";
 import {
   RAW_BODY,
   RESEND_SVIX,
@@ -9,6 +10,7 @@ import {
   STRIPE_SIG_CUSTOM,
   STRIPE_SIGNATURE,
   has,
+  isHttpEndpointFile,
   search,
   stripCodeComments,
 } from "../_shared/text.js";
@@ -18,6 +20,8 @@ import { stripeWebhookFix } from "../../fix/templates.js";
 function isWebhookFile(rel: string, content: string): boolean {
   const n = rel.replace(/\\/g, "/").toLowerCase();
   if (/\.(md|yaml|yml|toml)$/i.test(n)) return false;
+  if (isNonProductionPath(n)) return false;
+  if (!isHttpEndpointFile(rel, content)) return false;
   if (n.includes("webhook") && /\.(ts|tsx|js|jsx|mjs|cjs)$/i.test(n)) return true;
   if (has(content, /stripe-signature/i) && has(content, /stripe/i)) return true;
   if (has(content, /checkout\.session\.completed|customer\.subscription\.|invoice\.payment_failed/)) {
