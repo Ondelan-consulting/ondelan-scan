@@ -205,11 +205,16 @@ class TtyProgress implements ScanProgress {
     if (next.checkId !== undefined) this.state.checkId = next.checkId;
     else if (next.phase !== "checking") delete this.state.checkId;
     this.pending = { ...this.state };
+    // Never paint "Finishing": the CLI clears the line before the report, so a
+    // finishing flush would leak after stdout. Keep the last checking bar.
+    if (next.phase === "finishing") {
+      this.clearTimer();
+      return;
+    }
     const t = this.opts.now();
     const wait = this.opts.minIntervalMs - (t - this.lastWriteAt);
-    // Phase changes (walking -> checking -> finishing) always paint so a
-    // scan faster than minIntervalMs still emits "N/M files" instead of
-    // jumping from "Discovering files..." to a cleared "Finishing" bar.
+    // Phase changes (walking -> checking) always paint so a scan faster than
+    // minIntervalMs still emits "N/M files" instead of only "Discovering...".
     if (!this.painted || wait <= 0 || phaseChanged) {
       this.flush();
       return;

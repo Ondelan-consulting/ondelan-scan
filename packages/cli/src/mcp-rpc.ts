@@ -4,6 +4,7 @@
 import { runScan } from "./engine.js";
 import { parseArgs } from "./parse-args.js";
 import { redactText } from "./redact.js";
+import { getVersion } from "./version.js";
 
 export interface Rpc {
   jsonrpc: "2.0";
@@ -42,7 +43,7 @@ export async function handleMcp(rpc: Rpc): Promise<void> {
       id,
       result: {
         protocolVersion: "2024-11-05",
-        serverInfo: { name: "ondelan-scan", version: "0.2.2" },
+        serverInfo: { name: "ondelan-scan", version: getVersion() },
         capabilities: { tools: {} },
       },
     });

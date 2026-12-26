@@ -1,6 +1,8 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
+import { stripAnsi } from "./color.js";
+
 /** Unified secret-material patterns. Identifiers (SERVICE_ROLE, env names) are not secrets. */
 
 export interface SecretHit {
@@ -110,12 +112,19 @@ export function isSupabaseSecretKey(value: string): boolean {
 const SECRET_PREFIX =
   /sk_|sk-|rk_|whsec_|gsk_|sb_secret_|sbp_|ghp_|github_pat_|AKIA|xox[bpas]-|AIza|postgres(?:ql)?:\/\/|mysql:\/\/|mongodb(?:\+srv)?:\/\/|eyJ/;
 
-const LOOPBACK_HOST = /127\.0\.0\.1|localhost|::1/i;
+const LOOPBACK_HOST =
+  /127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\blocalhost\b|\b0\.0\.0\.0\b|\[::1\]|(?:^|[^:0-9a-fA-F])::1(?:[^:0-9a-fA-F]|$)/i;
 
-/** Local / loopback Postgres URLs used in tests and local Supabase. */
+/**
+ * Local / loopback Postgres URLs used in tests and local Supabase.
+ * Matches a full URL and git-grep / naive `split(":")` fragments that lost
+ * `postgres:` (e.g. `//postgres:postgres@127.0.0.1:54322/postgres`).
+ */
 export function isLocalDevUrl(value: string): boolean {
-  if (!/postgres(?:ql)?:\/\//i.test(value)) return false;
-  return LOOPBACK_HOST.test(value);
+  if (!value) return false;
+  const s = stripAnsi(value);
+  if (!LOOPBACK_HOST.test(s)) return false;
+  return /postgres(?:ql)?/i.test(s);
 }
 
 /** Obvious placeholders and local-dev URLs are not secrets. */
@@ -132,7 +141,8 @@ export function isPlaceholderSecret(value: string): boolean {
     "",
   );
   if (/^x+$/i.test(material) || /^x{4,}/i.test(material)) return true;
-  if (/example|changeme|placeholder|xxxx|your_/i.test(material)) return true;
+  if (/example|changeme|placeholder|your_/i.test(material)) return true;
+  if (/\bxxxx\b/i.test(material)) return true;
   if (/^<[^>]+>$/.test(v) || /<your[^>]*>/i.test(v)) return true;
   return false;
 }

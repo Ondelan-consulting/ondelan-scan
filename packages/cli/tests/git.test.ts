@@ -124,6 +124,8 @@ describe("hardened git runner", () => {
     expect(grepCall?.options.timeout).toBe(GIT_GREP_TIMEOUT_MS);
     expect(grepCall?.options.maxBuffer).toBe(GIT_GREP_MAX_BUFFER);
     expect(grepCall?.options.shell).toBe(false);
+    expect(grepCall?.args).toContain("color.ui=never");
+    expect(grepCall?.args).toContain("color.grep=never");
   });
 });
 

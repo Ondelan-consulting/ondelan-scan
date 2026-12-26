@@ -1,6 +1,6 @@
 {
   "name": "ondelan-scan-mcp",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Vendor-neutral MCP server for Ondelan Scan. Local, read-only. Scan only projects you own.",
   "license": "Apache-2.0",
   "type": "module",
@@ -48,7 +48,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
-    "ondelan-scan": "0.2.2",
+    "ondelan-scan": "0.2.3",
     "zod": "4.6.7"
   },
   "devDependencies": {

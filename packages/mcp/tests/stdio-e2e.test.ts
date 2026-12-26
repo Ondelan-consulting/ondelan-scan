@@ -196,7 +196,7 @@ describe("MCP stdio JSON-RPC E2E", () => {
     };
     expect(result.protocolVersion).toMatch(/^202[4-9]-/);
     expect(result.serverInfo.name).toBe("ondelan-scan");
-    expect(result.serverInfo.version).toBe("0.2.2");
+    expect(result.serverInfo.version).toBe("0.2.3");
     expect(result.capabilities.tools).toBeTruthy();
     mcp.notify("notifications/initialized", {});
   });

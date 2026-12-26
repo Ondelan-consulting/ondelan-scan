@@ -422,7 +422,7 @@ describe("LEA-37 CLI grouping, --json write, --help", () => {
     }));
     const report: ScanReport = {
       generatedAt: "2026-01-01T00:00:00.000Z",
-      tool: { name: "ondelan-scan", version: "0.2.2" },
+      tool: { name: "ondelan-scan", version: "0.2.3" },
       target: { path: "/tmp/app", db: false, active: false },
       findings,
       suppressed: [],
@@ -659,22 +659,33 @@ export async function complete(prompt: string) {
   });
 
   it("does not flag localhost Postgres URLs in secrets-git-history", async () => {
-    expect(isLocalDevUrl("postgres://postgres:postgres@127.0.0.1:54322/postgres")).toBe(true);
-    expect(isPlaceholderSecret("postgres://postgres:postgres@127.0.0.1:54322/postgres")).toBe(true);
-    expect(matchSecrets('const u = "postgres://postgres:postgres@127.0.0.1:54322/postgres";')).toEqual([]);
+    const local = "postgres://postgres:postgres@127.0.0.1:54322/postgres";
+    expect(isLocalDevUrl(local)).toBe(true);
+    expect(isLocalDevUrl(`//postgres:postgres@127.0.0.1:54322/postgres`)).toBe(true);
+    expect(
+      isLocalDevUrl(
+        `abc1234:src/lib/anonRpcAllowlist.test.ts:46:expect(u).toBe("${local}")`,
+      ),
+    ).toBe(true);
+    expect(isPlaceholderSecret(local)).toBe(true);
+    expect(matchSecrets(`const u = "${local}";`)).toEqual([]);
 
     const dir = mkdtempSync(join(tmpdir(), "lea37-pg-hist-"));
     git(dir, ["init"]);
     git(dir, ["config", "user.email", "dev@example.com"]);
     git(dir, ["config", "user.name", "Dev"]);
+    writeFileSync(join(dir, "README.md"), "app\n");
+    git(dir, ["add", "."]);
+    git(dir, ["commit", "-m", "seed"]);
     mkdirSync(join(dir, "src/lib"), { recursive: true });
+    const pad = Array.from({ length: 45 }, (_, i) => `// pad ${i + 1}`).join("\n");
     writeFileSync(
       join(dir, "src/lib/anonRpcAllowlist.test.ts"),
-      `const url = "postgres://postgres:postgres@127.0.0.1:54322/postgres";\nexport const n = 46;\n`,
+      `${pad}\nexpect(process.env.DATABASE_URL).toBe("${local}");\n`,
     );
     git(dir, ["add", "."]);
-    git(dir, ["commit", "-m", "local url"]);
+    git(dir, ["commit", "-m", "local supabase url on line 46"]);
     const result = await runScan(baseOpts(dir, { noWrite: true, only: ["secrets-git-history"] }));
-    expect(result.report.findings.filter((f) => f.checkId === "secrets-git-history")).toEqual([]);
+    expect(result.report.findings.filter((f) => f.checkId === "secrets-git-history"), JSON.stringify(result.report.findings, null, 2)).toEqual([]);
   });
 });

@@ -1,6 +1,7 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
+import { stripAnsi } from "../../color.js";
 import { redactText } from "../../redact.js";
 import { gitHistoryPattern, isLocalDevUrl, isPlaceholderSecret, matchSecrets } from "../../secrets.js";
 import { isGitRepo, runGit } from "../../git.js";
@@ -27,7 +28,8 @@ function parseGrepLine(
   line: string,
   headSha: string,
 ): { commit: string; file: string; ln: string; raw: string } | undefined {
-  const withRev = GREP_WITH_REV.exec(line);
+  const cleaned = stripAnsi(line);
+  const withRev = GREP_WITH_REV.exec(cleaned);
   if (withRev) {
     return {
       commit: withRev[1] ?? "",
@@ -36,7 +38,7 @@ function parseGrepLine(
       raw: (withRev[4] ?? "").trim(),
     };
   }
-  const noRev = GREP_NO_REV.exec(line);
+  const noRev = GREP_NO_REV.exec(cleaned);
   if (!noRev) return undefined;
   return {
     commit: headSha || "HEAD",
@@ -54,7 +56,7 @@ function isHeadCommit(commit: string, headSha: string): boolean {
 }
 
 function isLoopbackSecretLine(line: string, raw: string, value?: string): boolean {
-  if (isLocalDevUrl(line) || isLocalDevUrl(raw)) return true;
+  if (isLocalDevUrl(line) || isLocalDevUrl(raw) || isLocalDevUrl(stripAnsi(line))) return true;
   if (value && (isLocalDevUrl(value) || isPlaceholderSecret(value))) return true;
   return false;
 }

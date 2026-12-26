@@ -143,7 +143,7 @@ describe("createProgress TTY", () => {
     const out = tty.text();
     expect(out).toContain("Discovering files... (1 found)");
     expect(out).toMatch(/0\/4 files/);
-    expect(out).toContain("Finishing");
+    expect(out).not.toContain("Finishing");
     expect(out.endsWith(PROGRESS_CLEAR)).toBe(true);
   });
 
@@ -264,11 +264,12 @@ describe("CLI wiring", () => {
     const code = await runCli(["--path", FIX, "--no-write", "--fail-on", "none"], {
       stdout: stdout.stream,
       stderr: stderr.stream,
-      env: { FORCE_COLOR: "0" },
+      env: { FORCE_COLOR: "0", CI: "0" },
     });
     expect(code).toBe(0);
-    expect(stderr.text()).toContain("Discovering files...");
-    expect(stderr.text()).toMatch(/\d+\/\d+ files/);
+    const err = stderr.text();
+    expect(err, err).toContain("Discovering files...");
+    expect(err, err).toMatch(/\d+\/\d+ files/);
     expect(stderr.text()).toContain(PROGRESS_CLEAR);
     expect(stderr.text()).not.toMatch(/Finishing/);
     const lastClear = stderr.text().lastIndexOf(PROGRESS_CLEAR);
