@@ -6,10 +6,10 @@
   "type": "module",
   "mcpName": "io.github.Ondelan-consulting/ondelan-scan",
   "bin": {
-    "ondelan-scan-mcp": "./dist/index.js"
+    "ondelan-scan-mcp": "dist/index.js"
   },
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
   "files": [
     "dist",
     "README.md",
@@ -30,8 +30,11 @@
     "ondelan",
     "mcp",
     "model-context-protocol",
+    "stdio",
     "security",
-    "scanner"
+    "scanner",
+    "supabase",
+    "stripe"
   ],
   "author": "Ondelan Conseil <hello@ondelan.com> (https://ondelan.com)",
   "homepage": "https://ondelan.com/scan/",
