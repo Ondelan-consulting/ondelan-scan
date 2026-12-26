@@ -9,6 +9,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod/v3";
+import { assertScanToolArgs } from "./guard.js";
 import { explainFinding, getFixPrompt, scanProject } from "./tools.js";
 
 const READ_ONLY = {
@@ -18,13 +19,15 @@ const READ_ONLY = {
   openWorldHint: false,
 } as const;
 
-const scanInput = {
-  path: z.string().describe("Project directory YOU OWN. Local scan only."),
-  only: z.string().optional().describe("Comma-separated check ids to run."),
-  skip: z.string().optional().describe("Comma-separated check ids to skip."),
-  failOn: z.string().optional().describe("critical|high|medium|low|none (informational; this tool does not exit)."),
-  exclude: z.string().optional().describe("Comma-separated extra ignore globs."),
-};
+const scanInput = z
+  .object({
+    path: z.string().describe("Project directory YOU OWN. Local scan only."),
+    only: z.string().optional().describe("Comma-separated check ids to run."),
+    skip: z.string().optional().describe("Comma-separated check ids to skip."),
+    failOn: z.string().optional().describe("critical|high|medium|low|none (informational; this tool does not exit)."),
+    exclude: z.string().optional().describe("Comma-separated extra ignore globs."),
+  })
+  .strict();
 
 export const scanOutputSchema = z.object({
   path: z.string(),
@@ -64,10 +67,12 @@ export const scanOutputSchema = z.object({
 
 const scanOutput = scanOutputSchema.shape;
 
-const explainInput = {
-  checkId: z.string().optional().describe("Check id (for example supabase-policy-too-broad)."),
-  findingId: z.string().optional().describe("Finding id from the last scan_project (f1:check-id)."),
-};
+const explainInput = z
+  .object({
+    checkId: z.string().optional().describe("Check id (for example supabase-policy-too-broad)."),
+    findingId: z.string().optional().describe("Finding id from the last scan_project (f1:check-id)."),
+  })
+  .strict();
 
 const explainOutput = {
   checkId: z.string(),
@@ -84,9 +89,11 @@ const explainOutput = {
   disclaimer: z.string(),
 };
 
-const promptInput = {
-  findingId: z.string().describe("Finding id from the last scan_project (f1:check-id) or a check id from that scan."),
-};
+const promptInput = z
+  .object({
+    findingId: z.string().describe("Finding id from the last scan_project (f1:check-id) or a check id from that scan."),
+  })
+  .strict();
 
 const promptOutput = {
   findingId: z.string(),
@@ -167,6 +174,7 @@ export function createServer(): McpServer {
     },
     async (args) => {
       try {
+        assertScanToolArgs(args);
         return toolResult(
           await scanProject({
             path: String(args.path ?? ""),

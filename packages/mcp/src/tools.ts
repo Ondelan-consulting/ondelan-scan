@@ -15,6 +15,7 @@ import {
   type Finding,
   type ScanReport,
 } from "ondelan-scan";
+import { assertScanPath, assertScanToolArgs } from "./guard.js";
 import { lastScan, rememberScan } from "./session.js";
 
 const DISCLAIMER =
@@ -64,6 +65,8 @@ export async function scanProject(args: {
   failOn?: string;
   exclude?: string;
 }): Promise<Record<string, unknown>> {
+  assertScanToolArgs(args as unknown as Record<string, unknown>);
+  assertScanPath(args.path);
   const argv = ["--path", args.path, "--no-write", "--format", "json"];
   if (args.only) argv.push("--only", args.only);
   if (args.skip) argv.push("--skip", args.skip);
