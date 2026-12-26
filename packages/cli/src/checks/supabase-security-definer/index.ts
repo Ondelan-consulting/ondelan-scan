@@ -29,7 +29,7 @@ const check: Check = {
       while ((m = re.exec(file.content)) !== null) {
         const body = m[0];
         if (!/SECURITY\s+DEFINER/i.test(body)) continue;
-        const hasPath = /SET\s+search_path\s*=/i.test(body);
+        const hasPath = /SET\s+search_path\s*(=|TO)\s*/i.test(body);
         const line = file.content.slice(0, m.index).split("\n").length;
         const nameMatch = /FUNCTION\s+((?:[a-zA-Z_][\w]*\.)?[a-zA-Z_][\w]*)/i.exec(body);
         const name = nameMatch?.[1] ?? "function";
@@ -39,7 +39,7 @@ const check: Check = {
               title: `${name} is SECURITY DEFINER without search_path`,
               evidence: `${file.relPath.replace(/\\/g, "/")}:${line}`,
               message: `${name} runs as the owner without SET search_path. An attacker who can create objects on a writable schema can redirect unqualified names.`,
-              fix: "Add SET search_path = public, pg_temp (and REVOKE ALL FROM PUBLIC; GRANT EXECUTE only to the roles that need it).",
+              fix: "Add SET search_path = '' (or SET search_path TO '') and REVOKE ALL FROM PUBLIC; GRANT EXECUTE only to the roles that need it.",
             }),
           );
         }
@@ -57,7 +57,7 @@ RETURNS boolean
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = ''
 AS $$
   SELECT EXISTS (
     SELECT 1

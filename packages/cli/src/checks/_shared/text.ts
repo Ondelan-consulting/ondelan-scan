@@ -24,6 +24,53 @@ export function has(content: string, re: RegExp): boolean {
   return re.test(content);
 }
 
+/** Strip line and block comments. Strings are left intact enough for detectors. */
+export function stripCodeComments(src: string): string {
+  let out = "";
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    const n = src[i + 1];
+    if (c === "/" && n === "/") {
+      const nl = src.indexOf("\n", i);
+      out += nl === -1 ? "" : "\n";
+      i = nl === -1 ? src.length : nl;
+      continue;
+    }
+    if (c === "/" && n === "*") {
+      const end = src.indexOf("*/", i + 2);
+      out += " ";
+      i = end === -1 ? src.length : end + 2;
+      continue;
+    }
+    if (c === "'" || c === "\"" || c === "`") {
+      const q = c;
+      let j = i + 1;
+      while (j < src.length) {
+        if (src[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (src[j] === q) {
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      out += src.slice(i, j);
+      i = j;
+      continue;
+    }
+    out += c;
+    i += 1;
+  }
+  return out;
+}
+
+export function hasHttpHandler(content: string): boolean {
+  return /Deno\.serve\s*\(|\bserve\s*\(|export\s+async\s+function\s+(GET|POST|PUT|PATCH|DELETE)/.test(content);
+}
+
 export function projectHas(files: IndexedFile[], re: RegExp): boolean {
   return files.some((f) => has(f.content, re));
 }
@@ -43,12 +90,28 @@ export const SPEND_CAP =
 export const AUTH_CHECK =
   /getUser\s*\(|auth\(\s*\)|getServerSession|requireAuth|authorize\s*\(|verifyToken|getClaims\s*\(/i;
 
+/** Edge/cron/webhook auth that is not a user JWT. */
+export const NON_JWT_AUTH =
+  /timingSafeEqual|timing_safe_equal|crypto\.subtle\.(?:timingSafeEqual|verify)|x-[\w-]*cron-secret|cron[-_]?secret|CRON_SECRET|verifyStripeSignature|constructEvent(?:Async)?\s*\(|stripe-signature|svix-signature|resendWebhook|validateRequest|twilio.*(?:validat|signature)|verify(?:Twilio|Resend|Svix|Stripe)|verifyOtp|verify_otp|verifyOTP|signedToken|verifySigned|hmac[-_]?sha[-_]?256|HMAC-SHA256/i;
+
 export const GET_SESSION_ONLY = /getSession\s*\(/;
 
 export const CODE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs|sql)$/i;
 
 export const STRIPE_SIGNATURE =
-  /constructEvent(?:Async)?\s*\(/;
+  /constructEvent(?:Async)?\s*\(|verifyStripeSignature\s*\(/;
+
+export const STRIPE_SIG_CUSTOM =
+  /stripe-signature/i;
+
+export const STRIPE_HMAC =
+  /HMAC-SHA256|hmac[-_]?sha[-_]?256|crypto\.subtle\.verify|createHmac\s*\(/i;
+
+export const RESEND_SVIX =
+  /resendWebhook|svix-signature|svix\.verify|new\s+Webhook\s*\(|resend.*webhook/i;
+
+export const STRIPE_IDEMPOTENCY =
+  /stripe_events|stripe_webhook_events|event\.id|event_id|idempoten|processed_events|already processed|duplicate delivery|onConflict.*event|claimStripeEvent|\bduplicate\b/i;
 
 export const RAW_BODY =
   /\.text\s*\(\s*\)|rawBody|getRawBody|buffer\s*\(\s*req|req\.body\b/;

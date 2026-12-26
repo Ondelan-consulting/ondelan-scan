@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { rlsHardeningFix } from "../../fix/templates.js";
-import { parseCreatedTables, rlsEnabledTables } from "../_shared/sql.js";
+import { isTempRelation, parseCreatedTables, rlsEnabledTables } from "../_shared/sql.js";
+import { isNonProductionPath } from "../_shared/skip-paths.js";
 import { finding, type Check, type Finding } from "../types.js";
 
 const check: Check = {
@@ -31,6 +32,9 @@ const check: Check = {
     const findings: Finding[] = [];
     for (const t of tables) {
       const key = `${t.schema}.${t.name}`;
+      if (t.temporary || isTempRelation(t.schema, t.name)) continue;
+      const rel = t.file.relPath.replace(/\\/g, "/");
+      if (isNonProductionPath(rel)) continue;
       if (enabled.has(key)) continue;
       findings.push(
         finding(check.meta, {

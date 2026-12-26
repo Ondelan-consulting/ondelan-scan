@@ -105,6 +105,25 @@ export function isSupabaseSecretKey(value: string): boolean {
 const SECRET_PREFIX =
   /sk_|rk_|whsec_|gsk_|sb_secret_|sbp_|ghp_|github_pat_|AKIA|xox[bpas]-|AIza|postgres(?:ql)?:\/\/|mysql:\/\/|mongodb(?:\+srv)?:\/\/|eyJ/;
 
+/** Obvious placeholders and local-dev URLs are not secrets. */
+export function isPlaceholderSecret(value: string): boolean {
+  const v = value.trim();
+  if (!v) return true;
+  if (/^postgres(?:ql)?:\/\//i.test(v)) {
+    if (/@(127\.0\.0\.1|localhost|\[::1\])[:/?]/i.test(v)) return true;
+    if (/^postgres(?:ql)?:\/\/postgres:postgres@/i.test(v)) return true;
+  }
+  const payload = v.includes("://") ? (v.split("://")[1]?.split("@")[0] ?? v) : v;
+  const material = payload.replace(
+    /^(?:sk_(?:live|test)_|rk_(?:live|test)_|whsec_|sk-ant-|sk-proj-|gsk_|sb_secret_|sbp_|ghp_|github_pat_|xox[bpas]-)/i,
+    "",
+  );
+  if (/^x+$/i.test(material) || /^x{4,}/i.test(material)) return true;
+  if (/example|changeme|placeholder|xxxx|your_/i.test(material)) return true;
+  if (/^<[^>]+>$/.test(v) || /<your[^>]*>/i.test(v)) return true;
+  return false;
+}
+
 export function matchSecrets(content: string): SecretHit[] {
   if (!SECRET_PREFIX.test(content)) return [];
   const hits: SecretHit[] = [];
@@ -124,6 +143,7 @@ export function matchSecrets(content: string): SecretHit[] {
       if (spec.id === "supabase-publishable-secret" && /^sb_publishable_/.test(value)) {
         continue;
       }
+      if (isPlaceholderSecret(value)) continue;
       hits.push({ id: spec.id, title: spec.title, value, index: m.index });
     }
   }

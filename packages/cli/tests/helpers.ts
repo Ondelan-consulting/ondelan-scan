@@ -23,6 +23,7 @@ export function baseOpts(path: string, extra: Partial<CliOptions> = {}): CliOpti
     out: extra.out ?? mkdtempSync(join(tmpdir(), "ondelan-out-")),
     outExplicit: extra.outExplicit ?? true,
     json: true,
+    jsonExplicit: extra.jsonExplicit ?? false,
     fix: false,
     fixCommit: false,
     active: false,

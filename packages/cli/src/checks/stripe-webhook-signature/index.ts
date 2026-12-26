@@ -2,7 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { evidence } from "../../walk.js";
-import { RAW_BODY, STRIPE_SIGNATURE, has, search } from "../_shared/text.js";
+import {
+  RAW_BODY,
+  RESEND_SVIX,
+  STRIPE_HMAC,
+  STRIPE_SIG_CUSTOM,
+  STRIPE_SIGNATURE,
+  has,
+  search,
+  stripCodeComments,
+} from "../_shared/text.js";
 import { finding, type Check, type Finding } from "../types.js";
 import { stripeWebhookFix } from "../../fix/templates.js";
 
@@ -14,6 +23,22 @@ function isWebhookFile(rel: string, content: string): boolean {
   if (has(content, /checkout\.session\.completed|customer\.subscription\.|invoice\.payment_failed/)) {
     return has(content, /stripe/i) || n.includes("stripe");
   }
+  return false;
+}
+
+function isResendOrSvixHandler(rel: string, content: string): boolean {
+  const n = rel.replace(/\\/g, "/").toLowerCase();
+  if (/resend|svix/.test(n) && !/stripe/.test(n)) return true;
+  const body = stripCodeComments(content);
+  if (!has(body, RESEND_SVIX)) return false;
+  if (has(body, /constructEvent(?:Async)?|checkout\.session\.completed|customer\.subscription/)) return false;
+  if (n.includes("stripe")) return false;
+  return true;
+}
+
+function hasStripeVerification(content: string): boolean {
+  if (has(content, STRIPE_SIGNATURE)) return true;
+  if (has(content, STRIPE_SIG_CUSTOM) && has(content, STRIPE_HMAC)) return true;
   return false;
 }
 
@@ -38,11 +63,11 @@ const check: Check = {
     for (const file of ctx.files) {
       if (file.kind === "migration" || file.kind === "bundle") continue;
       if (!isWebhookFile(file.relPath, file.content)) continue;
+      if (isResendOrSvixHandler(file.relPath, file.content)) continue;
       const pathLooksStripe = file.relPath.replace(/\\/g, "/").toLowerCase().includes("stripe");
       if (!has(file.content, /stripe/i) && !pathLooksStripe) continue;
 
-      const constructs = search(file, STRIPE_SIGNATURE);
-      if (constructs.length === 0) {
+      if (!hasStripeVerification(file.content)) {
         findings.push(
           finding(check.meta, {
             title: "Stripe webhook handler has no signature verification",
@@ -55,9 +80,10 @@ const check: Check = {
         continue;
       }
 
+      const constructs = search(file, STRIPE_SIGNATURE);
       const parsesJsonFirst = has(file.content, /req\.json\s*\(|JSON\.parse\s*\(\s*(?:await\s+)?(?:req|request)\.text/);
       const hasRaw = has(file.content, RAW_BODY);
-      if (parsesJsonFirst && !hasRaw) {
+      if (constructs.length && parsesJsonFirst && !hasRaw) {
         findings.push(
           finding(check.meta, {
             title: "Stripe webhook parses JSON before signature verification",
@@ -71,8 +97,8 @@ const check: Check = {
     }
     return findings;
   },
-  suggestFix() {
-    return stripeWebhookFix();
+  suggestFix(_findings, ctx) {
+    return stripeWebhookFix(ctx.files);
   },
 };
 

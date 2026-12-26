@@ -2,20 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { evidence } from "../../walk.js";
-import { STRIPE_SIGNATURE, has } from "../_shared/text.js";
+import { RESEND_SVIX, STRIPE_IDEMPOTENCY, STRIPE_SIGNATURE, has, stripCodeComments } from "../_shared/text.js";
 import { finding, type Check, type Finding } from "../types.js";
 import { stripeWebhookFix } from "../../fix/templates.js";
 
-const IDEMPOTENCY =
-  /stripe_events|event\.id|event_id|idempoten|processed_events|already processed|duplicate delivery|onConflict.*event/i;
-
-function withoutComments(src: string): string {
-  return src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
-}
-
 function isWebhookFile(rel: string, content: string): boolean {
   const n = rel.replace(/\\/g, "/").toLowerCase();
-  if (n.includes("webhook")) return true;
+  if (/\.(md|yaml|yml|toml)$/i.test(n)) return false;
+  if (n.includes("webhook") && /\.(ts|tsx|js|jsx|mjs|cjs)$/i.test(n)) return true;
   return has(content, /stripe-signature/i) || has(content, STRIPE_SIGNATURE);
 }
 
@@ -41,15 +35,19 @@ const check: Check = {
       if (file.kind === "migration" || file.kind === "bundle") continue;
       if (!isWebhookFile(file.relPath, file.content)) continue;
       if (!has(file.content, /stripe/i)) continue;
-      const body = withoutComments(file.content);
-      if (!has(body, /constructEvent|event\.type|stripe-signature/i) && !has(file.content, /constructEvent|stripe-signature/i)) {
+      const body = stripCodeComments(file.content);
+      if (has(body, RESEND_SVIX) && !has(body, /constructEvent|checkout\.session/i)) continue;
+      if (
+        !has(body, /constructEvent|verifyStripeSignature|event\.type|stripe-signature/i) &&
+        !has(file.content, /constructEvent|verifyStripeSignature|stripe-signature/i)
+      ) {
         continue;
       }
-      if (has(body, IDEMPOTENCY)) continue;
+      if (has(body, STRIPE_IDEMPOTENCY)) continue;
       findings.push(
         finding(check.meta, {
           title: "Stripe webhook has no event-id dedupe",
-          evidence: evidence(file, Math.max(0, file.content.search(/stripe/i))),
+          evidence: evidence(file, Math.max(0, file.content.search(/Deno\.serve|export\s+async\s+function\s+POST|stripe/i))),
           message:
             "This webhook processes Stripe events without recording event.id. Retries can apply the same payment or subscription change twice.",
           fix: "Insert event.id into a stripe_events table with a primary key (service_role only, RLS on, no anon policies) and treat unique-violation as a duplicate 200.",
@@ -58,8 +56,8 @@ const check: Check = {
     }
     return findings;
   },
-  suggestFix() {
-    return stripeWebhookFix();
+  suggestFix(_findings, ctx) {
+    return stripeWebhookFix(ctx.files);
   },
 };
 

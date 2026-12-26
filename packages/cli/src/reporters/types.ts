@@ -44,6 +44,8 @@ export interface ScanReport {
 export interface RenderOptions {
   /** Terminal reporter only. JSON/SARIF/md/html/prompt ignore this. */
   color?: boolean;
+  /** Terminal reporter: print every finding instead of grouping (top 5 per rule). */
+  verbose?: boolean;
 }
 
 export interface Reporter {

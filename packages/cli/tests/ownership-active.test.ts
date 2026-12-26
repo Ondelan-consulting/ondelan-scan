@@ -137,6 +137,7 @@ describe("engine refuses --active without proof", () => {
         path: dir,
         out: dir,
         json: false,
+        jsonExplicit: false,
         fix: false,
         fixCommit: false,
         active: true,

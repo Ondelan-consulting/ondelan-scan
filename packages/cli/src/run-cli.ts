@@ -32,6 +32,7 @@ const HUMAN_FORMATS = new Set<OutputFormat>(["terminal", "text"]);
 /** Skip default report files when piping json/sarif unless the user asked for a path. */
 export function skipDefaultWrites(opts: CliOptions, stdout: NodeJS.WritableStream): boolean {
   if (opts.noWrite) return false;
+  if (opts.jsonExplicit) return false;
   if (!PIPE_SKIP_FORMATS.has(opts.format)) return false;
   if (isWritableTty(stdout)) return false;
   if (opts.outExplicit || opts.htmlFile || opts.mdFile) return false;

@@ -343,6 +343,11 @@ export async function runScan(
     patches = patches.filter((p) => !p.relativePath.includes("rls-hardening"));
     patches.push(...rlsHardeningFix(rlsFindings, files));
   }
+  const uniquePatches = new Map<string, (typeof patches)[number]>();
+  for (const p of patches) {
+    if (!uniquePatches.has(p.relativePath)) uniquePatches.set(p.relativePath, p);
+  }
+  patches = [...uniquePatches.values()];
 
   const report: ScanReport = {
     generatedAt: new Date().toISOString(),
@@ -401,7 +406,7 @@ export async function runScan(
 
   for (const r of reporters) {
     const color = r.id === "terminal" && extras.color === true;
-    const body = redactText(r.render(redactDeep(report), { color }));
+    const body = redactText(r.render(redactDeep(report), { color, verbose: opts.verbose }));
     rendered.set(r.id, body);
     if (r.id === "terminal") {
       terminal = patchDump ? `${body}\n${patchDump}` : body;

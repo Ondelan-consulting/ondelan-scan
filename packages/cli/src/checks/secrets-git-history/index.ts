@@ -41,12 +41,12 @@ const check: Check = {
       const commit = parts[0]?.slice(0, 12) ?? "";
       const file = parts[1] ?? "";
       const ln = parts[2] ?? "?";
-      const key = `${file}:${ln}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
       const raw = parts.slice(3).join(":").trim();
       const hits = matchSecrets(raw);
       if (!hits.length) continue;
+      const fp = `${file}:${hits[0]?.id ?? "secret"}:${hits[0]?.value ?? raw}`;
+      if (seen.has(fp)) continue;
+      seen.add(fp);
       const snippet = redactText(hits[0]?.value ?? raw);
       findings.push(
         finding(check.meta, {

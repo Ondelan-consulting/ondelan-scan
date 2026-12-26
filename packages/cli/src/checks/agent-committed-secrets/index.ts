@@ -5,6 +5,7 @@ import { evidence } from "../../walk.js";
 import { gitCheckIgnore, gitLsFiles, isGitRepo } from "../../git.js";
 import { redactSecret } from "../../redact.js";
 import { matchSecrets } from "../../secrets.js";
+import { isExampleSecretPath } from "../_shared/skip-paths.js";
 import { finding, type Check, type Finding } from "../types.js";
 
 const AGENT_PATH = /(^|\/)(\.claude|\.cursor|\.env)(\/|$|\.)/i;
@@ -72,6 +73,7 @@ const check: Check = {
 
     for (const file of candidates) {
       const rel = file.relPath.replace(/\\/g, "/");
+      if (isExampleSecretPath(rel)) continue;
       const ignored = ignoreProbe.ok ? ignoreProbe.ignored.has(rel) : fallbackIgnored(rel, ignoreText);
       const isTracked = tracked.has(rel);
       const secrets = matchSecrets(file.content);
@@ -90,7 +92,7 @@ const check: Check = {
         );
       }
 
-      if (isTracked && secrets.length > 0) {
+      if (isTracked && secrets.length > 0 && !isExampleSecretPath(rel)) {
         findings.push(
           finding(check.meta, {
             ruleId: "tracked-secret-path",

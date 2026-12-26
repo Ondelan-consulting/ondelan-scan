@@ -26,6 +26,8 @@ export interface CliOptions {
   mdFile?: string;
   db?: string;
   json: boolean;
+  /** True when the user passed --json (not merely --format json). */
+  jsonExplicit: boolean;
   fix: boolean;
   /** Write patches on a new local git branch. Requires --fix. Prints a notice first. */
   fixCommit: boolean;
@@ -103,6 +105,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     out: process.cwd(),
     outExplicit: false,
     json: false,
+    jsonExplicit: false,
     fix: false,
     fixCommit: false,
     active: false,
@@ -188,6 +191,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       }
       case "--json":
         opts.json = true;
+        opts.jsonExplicit = true;
         break;
       case "--fix":
         opts.fix = true;
@@ -322,7 +326,7 @@ Options:
   --md <file>           Write the Markdown report to this path (overrides --out)
   --db <postgres-url>   Read-only live DB scan (never read from DATABASE_URL unless you pass --db-env)
   --db-env <NAME>       Use the named env var as --db (e.g. --db-env DATABASE_URL)
-  --json                Also write ondelan-scan-report.json
+  --json                Also write .ondelan/ondelan-scan-report.json (unless --no-write)
   --format <fmt>        stdout format: terminal|text|json|sarif|md|html|prompt (default: terminal)
   --fail-on <sev>       Exit 1 at this severity or worse: critical|high|medium|low|none
                         (default: high). none always exits 0 for findings.
@@ -347,10 +351,17 @@ Options:
   --i-own-this          Consent: you own the --url / --db project
   --prove-ownership     Generate a well-known token for --url
   --online              Allow read-only npm registry lookups (slopsquat existence)
-  --verbose             List skipped paths (unreadable files, escaped/cyclic symlinks)
+  --verbose             Expand all findings (default: group by rule, top 5) and list skipped paths
   -q, --quiet           Suppress the scan progress bar
   -h, --help            Show this help
   -v, --version         Print version
+
+Suppression:
+  .ondelan-scanignore   Gitignore-style globs. Each glob needs a reason
+                        (# reason: ... on the previous line, or glob # reason: ...).
+  ondelan-ignore        Inline, same line or previous line:
+                        ondelan-ignore <check-id> -- reason: ...
+                        (reason required, at least 3 characters).
 
   ondelan-scan init --agent ${AGENT_KINDS.join("|")} [--path <dir>] [--dry-run]
                         Create missing agent/MCP files. Existing files are never overwritten;
