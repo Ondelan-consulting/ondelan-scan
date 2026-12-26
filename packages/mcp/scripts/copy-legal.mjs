@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -11,4 +11,9 @@ for (const name of ["LICENSE", "NOTICE"]) {
   if (existsSync(src)) {
     copyFileSync(src, join(pkg, name));
   }
+}
+
+const bin = join(pkg, "dist/index.js");
+if (existsSync(bin)) {
+  chmodSync(bin, 0o755);
 }
