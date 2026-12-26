@@ -4,6 +4,7 @@
 import { lstatSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { CTA } from "./cta.js";
+import { listCanonicalSkills } from "./skills-dir.js";
 
 export const AGENT_KINDS = ["cursor", "claude", "copilot", "codex", "gemini", "all"] as const;
 export type AgentKind = (typeof AGENT_KINDS)[number];
@@ -73,7 +74,7 @@ MCP (read-only local scan): \`npx ondelan-scan-mcp\`. Tools: \`scan_project\`, \
 ${CTA.heading}. ${CTA.blurb} ${CTA.site} · ${CTA.email}
 `;
 
-const POINTER = `Follow the Ondelan Scan section in AGENTS.md. Scan only projects the user owns. Do not claim the app is secure. Do not auto-apply scanner patches unless the user explicitly asked for \`--fix\` or \`--fix-commit\`. Paste-ready prompt: \`npx ondelan-scan --format prompt --no-write\`.
+const POINTER = `Follow the Ondelan Scan section in AGENTS.md. Canonical security skills are installed under \`.cursor/skills/\` (Cursor) and \`.claude/skills/\` (Claude Code) from the same SKILL.md bodies. Scan only projects the user owns. Do not claim the app is secure. Do not auto-apply scanner patches unless the user explicitly asked for \`--fix\` or \`--fix-commit\`. Paste-ready prompt: \`npx ondelan-scan --format prompt --no-write\`.
 `;
 
 const CURSOR_RULE = `---
@@ -157,9 +158,9 @@ export function filesForAgent(kind: AgentKind): InitFile[] {
 
   switch (kind) {
     case "cursor":
-      return [agents, cursorRule, cursorMcp];
+      return [...skillFilesFor([".cursor/skills"]), agents, cursorRule, cursorMcp];
     case "claude":
-      return [agents, claudeMd, claudeMcp];
+      return [...skillFilesFor([".claude/skills"]), agents, claudeMd, claudeMcp];
     case "copilot":
       return [agents, copilotInstr, vscodeMcp, workspaceMcp];
     case "codex":
@@ -168,6 +169,7 @@ export function filesForAgent(kind: AgentKind): InitFile[] {
       return [agents, geminiMd, geminiSettings];
     case "all":
       return dedupeFiles([
+        ...skillFilesFor([".cursor/skills", ".claude/skills"]),
         agents,
         cursorRule,
         cursorMcp,
@@ -180,6 +182,23 @@ export function filesForAgent(kind: AgentKind): InitFile[] {
         codexToml,
       ]);
   }
+}
+
+/** Same canonical SKILL.md body under each dest prefix (Cursor and/or Claude Code). */
+export function skillFilesFor(destRoots: string[]): InitFile[] {
+  const skills = listCanonicalSkills();
+  const out: InitFile[] = [];
+  for (const dest of destRoots) {
+    for (const skill of skills) {
+      const relativePath = `${dest}/${skill.slug}/SKILL.md`;
+      out.push({
+        relativePath,
+        contents: skill.contents,
+        snippet: skill.contents,
+      });
+    }
+  }
+  return out;
 }
 
 function dedupeFiles(files: InitFile[]): InitFile[] {

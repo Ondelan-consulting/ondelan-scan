@@ -1,0 +1,24 @@
+id: s10-storage-public
+skill: S10
+title: Supabase Storage public bucket or anon upload policy
+severity: high
+category: rls-leaks
+mode: static
+source_title: "Supabase Storage Access Control"
+source_url: "https://supabase.com/docs/guides/storage/security/access-control"
+description: "Static S10: public: true buckets and storage.objects policies that let anon insert/update/delete uploads."
+fix: "Set the bucket private. Scope storage.objects INSERT/UPDATE/DELETE to authenticated and (storage.foldername(name))[1] = auth.uid()::text."
+not_checked: "Live bucket ACLs (use --db). Cross-user object listing is a paid review."
+patterns:
+  - glob: "**/*.{ts,tsx,js,jsx}"
+    regex: "createBucket\\s*\\([\\s\\S]{0,240}public\\s*:\\s*true"
+    flags: "gi"
+    message: "createBucket sets public: true. User-upload buckets should be private."
+  - glob: "**/*.toml"
+    regex: "\\[storage\\.buckets\\.[^\\]]+\\][\\s\\S]{0,200}public\\s*=\\s*true"
+    flags: "gi"
+    message: "config.toml marks a storage bucket public."
+  - glob: "**/*.sql"
+    regex: "ON\\s+storage\\.objects[\\s\\S]{0,240}FOR\\s+(INSERT|UPDATE|DELETE|ALL)\\s+TO\\s+(anon|public)"
+    flags: "gi"
+    message: "storage.objects policy lets anon/public write objects."

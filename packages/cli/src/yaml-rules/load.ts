@@ -1,13 +1,12 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { evidence } from "../walk.js";
 import { matchGlob } from "../glob.js";
 import { finding, type Category, type Check, type CheckMode, type Finding } from "../checks/types.js";
 import { asRule, parseSimpleYaml, type YamlRule } from "./parse.js";
-import { findSkillsDir } from "../skills-dir.js";
+import { findSkillsDir, listYamlRuleFiles } from "../skills-dir.js";
 
 const CATEGORIES = new Set<Category>([
   "exposed-keys",
@@ -81,18 +80,16 @@ function toCheck(rule: YamlRule): Check {
 export function loadYamlChecks(): Check[] {
   const dir = findSkillsDir();
   if (!dir) return [];
-  let names: string[] = [];
-  try {
-    names = readdirSync(dir).filter((n) => n.endsWith(".yaml") || n.endsWith(".yml"));
-  } catch {
-    return [];
-  }
+  const files = listYamlRuleFiles(dir);
   const out: Check[] = [];
-  for (const name of names) {
+  const seen = new Set<string>();
+  for (const file of files) {
     try {
-      const text = readFileSync(join(dir, name), "utf8");
+      const text = readFileSync(file, "utf8");
       const rule = asRule(parseSimpleYaml(text));
       if (!rule.id || !rule.patterns.length) continue;
+      if (seen.has(rule.id)) continue;
+      seen.add(rule.id);
       out.push(toCheck(rule));
     } catch {
       /* skip broken rule files */

@@ -2,11 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { evidence } from "../../walk.js";
-import { LLM_CALL, LLM_IMPORT, has } from "../_shared/text.js";
+import { CODE_FILE, LLM_CALL, LLM_IMPORT, has } from "../_shared/text.js";
 import { finding, type Check, type Finding } from "../types.js";
 
 const SINK =
-  /\.query\s*\(\s*(?:sql|text|completion|generated|assistant)|eval\s*\(|new\s+Function\s*\(|dangerouslySetInnerHTML|innerHTML\s*=|document\.write\s*\(|child_process|\.exec\s*\(\s*(?:sql|cmd|completion)/;
+  /\.query\s*\(\s*(?:sql|text|completion|generated|assistant)|eval\s*\(|new\s+Function\s*\(|dangerouslySetInnerHTML|innerHTML\s*=|document\.write\s*\(|child_process|\.exec\s*\(\s*(?:sql|cmd|completion)|execSync\s*\(|spawnSync\s*\(/;
 
 const LLM_RESULT =
   /completion|assistantMessage|llm(Output|Response)|generated(Text)?|choices\[0\]|content\.text|text:\s*result/i;
@@ -14,6 +14,7 @@ const LLM_RESULT =
 const check: Check = {
   meta: {
     id: "prompt-injection-output-sink",
+    skill: "S14",
     title: "LLM output passed to SQL, eval, shell, or HTML without validation",
     severity: "high",
     category: "prompt-injection",
@@ -31,6 +32,7 @@ const check: Check = {
     const findings: Finding[] = [];
     for (const file of ctx.files) {
       if (file.kind === "bundle" || file.kind === "migration") continue;
+      if (!CODE_FILE.test(file.relPath)) continue;
       if (!has(file.content, LLM_CALL) && !has(file.content, LLM_IMPORT) && !has(file.content, LLM_RESULT)) continue;
       if (!has(file.content, SINK)) continue;
       if (!has(file.content, LLM_RESULT) && !has(file.content, LLM_CALL)) continue;
