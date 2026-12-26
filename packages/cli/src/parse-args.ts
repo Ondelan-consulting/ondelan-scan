@@ -328,7 +328,8 @@ Options:
                         (default: high). none always exits 0 for findings.
   --no-write            Do not write report files (stdout / CI only)
   --no-report           Alias for --no-write
-  init --agent <name>   Write MCP config + agent instruction files (missing files only)
+  init --agent <name>   Write MCP config, agent instruction files, and canonical
+                        Cursor/Claude skills (missing files only; never overwrite)
   --agent <name>        cursor|claude|copilot|codex|gemini|all (required with init)
   --dry-run             With init: print paths that would be written; do not create files
   --only <ids>          Run only these check ids (comma-separated)
@@ -353,8 +354,9 @@ Options:
   -v, --version         Print version
 
   ondelan-scan init --agent ${AGENT_KINDS.join("|")} [--path <dir>] [--dry-run]
-                        Create missing agent/MCP files. Existing files are never overwritten;
-                        the snippet to add by hand is printed instead.
+                        Create missing agent/MCP files. cursor|claude|all also install the
+                        unified SKILL.md library under .cursor/skills and/or .claude/skills.
+                        Existing files are never overwritten; the snippet to add by hand is printed instead.
 
 Hard rules:
   Only scan projects you own.
