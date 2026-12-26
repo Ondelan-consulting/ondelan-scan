@@ -88,8 +88,12 @@ jobs:
           test -f /tmp/scan-out/ondelan-scan-report.html
           grep -q "Built by Ondelan Conseil" /tmp/scan-out/ondelan-scan-report.md
           grep -q "https://ondelan.com" /tmp/scan-out/ondelan-scan-report.md
-          grep -q "available in the paid review" /tmp/scan-out/ondelan-scan-report.md
+          grep -q "Outside static scanner scope" /tmp/scan-out/ondelan-scan-report.md
           grep -qi "only scan" /tmp/scan-out/ondelan-scan-report.md
+          if grep -E 'paid review|\$149|\$499' /tmp/scan-out/ondelan-scan-report.md /tmp/scan-out/ondelan-scan-report.html; then
+            echo "Report must not contain paid-review sales copy" >&2
+            exit 1
+          fi
           if grep -Ei 'is now secure|your app is secure|your app is safe' /tmp/scan-out/ondelan-scan-report.md; then
             echo "Report must not claim the app is secure or safe" >&2
             exit 1
