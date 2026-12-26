@@ -4,11 +4,15 @@ packages/cli/tests/**
 # reason: compiled CLI output is not a user app bundle
 packages/cli/dist/**
 
+# reason: generated copy of canonical skills/ for the npm tarball
+packages/cli/skills/**
+
 # reason: this repository is the scanner implementation (patterns, docs, skills), not a target app
 packages/cli/src/**
 skills/**
 .claude/**
 .cursor/**
+distribution/claude-code/plugin/skills/**
 docs/**
 .github/**
 .gitleaks.toml

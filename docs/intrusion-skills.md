@@ -2,7 +2,7 @@
 
 Source: internal catalog dated 23 December 2026. Public skill files describe the condition, the detection query, and the fix. Reproductions that would work against someone else's app are not published.
 
-Scan only what you own. Evidence, not verdicts. Secrets redacted to the first 6 characters.
+Scan only what you own. Evidence, not verdicts. Secrets redacted to a vendor prefix plus the last 4 characters.
 
 ## Implemented as free checks in this repo
 
@@ -17,11 +17,11 @@ Scan only what you own. Evidence, not verdicts. Secrets redacted to the first 6 
 | S7 | Client-supplied id + service role | static YAML (two-account test is paid) |
 | S8 | Roles from user_metadata | static YAML + live-db |
 | S9 | SECURITY DEFINER views/functions to anon | static SQL + live-db |
-| S10 | Public / listable storage buckets | live-db |
-| S11 | Firebase rules open / test mode | static YAML |
+| S10 | Public / listable storage buckets | static YAML (`s10-storage-public`) + live-db |
+| S11 | Firebase rules open / test mode / any-signed-in writes | static YAML + SKILL.md |
 | S12 | Stripe webhook signature + idempotency | static (logic review is paid) |
 | S13 | LLM endpoint no auth / spend cap | static (cost-abuse review is paid) |
-| S14 | Prompt injection concat / sinks | static (test harness is paid) |
+| S14 | Prompt injection concat / sinks (`dangerouslySetInnerHTML`, `eval`, `exec`) | static (test harness is paid) |
 | S15 | MCP servers with too much access | static |
 | S16 | Agent auto-run / auto-approve | static YAML |
 | S17 | Malicious skill text (pipe-to-shell, exfil URL, hidden instructions, binaries) | static YAML + skill-binaries (updated name feed is paid) |
@@ -29,6 +29,10 @@ Scan only what you own. Evidence, not verdicts. Secrets redacted to the first 6 
 | S19 | Platform advisory checklist | static informational |
 | S20 | Destructive migrations / terraform destroy | static checklist |
 | S21 | Scanner supply chain | GitHub Actions: pin SHAs, npm provenance (internal) |
+| nextjs-server-action-auth | Next.js `"use server"` / mutating App Router routes without auth | static |
+| ssrf-user-fetch | Server `fetch()` of a user-controlled URL (SSRF) | static |
+| jwt-unverified | `jwt.decode()` without verify, or `algorithms: ['none']` | static |
+| sensitive-route-rate-limit | Auth/reset/AI/billing POST without a rate limit | static |
 
 ## Paid, not in this repo
 

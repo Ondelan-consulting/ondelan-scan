@@ -21,7 +21,7 @@ Node 20 or newer.
 Checks are plugins. Prefer a **YAML rule** in `skills/<id>.yaml` when a glob + regex is enough. Use `packages/cli/src/checks/<id>/` for git history, TOML, npm, or SQL.
 
 1. Pick a **public** source: CVE, GHSA, vendor advisory, or incident write-up. Example: [CVE-2025-48757](https://nvd.nist.gov/vuln/detail/CVE-2025-48757) (Lovable-generated apps with missing or weak Supabase RLS). Map it to an S-number in [docs/intrusion-skills.md](docs/intrusion-skills.md) when it fits.
-2. YAML: add `skills/<id>.yaml` (see existing files). Code: create `packages/cli/src/checks/<id>/index.ts`. Optionally add `skills/<id>/SKILL.md` so Cursor/Claude can run the check.
+2. YAML: add `skills/<id>.yaml` or co-located `skills/<id>/check.yaml` (see existing files). Code: create `packages/cli/src/checks/<id>/index.ts`. Add `skills/<id>/SKILL.md` (YAML frontmatter `name` + `description`, detect, remediation, examples). That file is the **only** skill body: `init --agent cursor|claude` copies it to `.cursor/skills` and `.claude/skills`. Do not edit the generated copies.
 3. Fill in metadata:
    - `id`, `title`, `severity`, `category`
    - `modes`: `static` (repo files), `live-db` (read-only `--db`), or `active` (opt-in live HTTP, ownership required)

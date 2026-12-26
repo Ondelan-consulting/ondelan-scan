@@ -9,9 +9,9 @@ Free local scanner for vibe-coded apps built on Supabase, Stripe, and an LLM API
 | `docs/integrations.md` | Install snippets for Cursor, Claude, VS Code, Copilot, Codex, Gemini, Zed, Cline, Continue, Windsurf |
 | `distribution/` | Prepared (not submitted) MCP Registry / Smithery / Cursor Directory / Docker catalog / awesome-mcp / Claude plugin marketplace |
 | `packages/cli/src/checks/<id>/` | Code detectors |
-| `skills/*.yaml` | Declarative rules (auto-loaded) |
-| `skills/<id>/SKILL.md` | Agent Skills (Cursor/Claude) |
-| `.cursor/skills`, `.claude/skills` | Featured copies (S1, S3, S6, S12, S13) |
+| `skills/*.yaml` | Declarative rules (auto-loaded, including `skills/<id>/*.yaml`) |
+| `skills/<id>/SKILL.md` | Canonical Agent Skills (Cursor and Claude Code; one source of truth) |
+| `.cursor/skills`, `.claude/skills` | Generated copies of every canonical SKILL.md (do not edit) |
 | `packages/cli/src/reporters/` | Report plugins. Seam for a future hosted reporter |
 | `packages/cli/src/integrations/` | Integration plugins (none shipped). Seam for a future hosted product |
 | `packages/cli/tests/fixtures/` | Vulnerable / safe fake apps per check (`FAKE` keys only) |

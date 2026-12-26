@@ -105,7 +105,7 @@ List every check:
 npx ondelan-scan --list-checks
 ```
 
-Declarative YAML lives in [`skills/`](skills/). Agent Skills (Cursor/Claude) live next to those files and in `.cursor/skills` / `.claude/skills`. Catalog: [docs/intrusion-skills.md](docs/intrusion-skills.md).
+Declarative YAML and Agent Skills live in [`skills/`](skills/). `skills/<slug>/SKILL.md` is the single source of truth: `npx ondelan-scan init --agent cursor|claude|all` installs the same files under `.cursor/skills` and `.claude/skills`. Catalog: [docs/intrusion-skills.md](docs/intrusion-skills.md).
 
 ## Install
 

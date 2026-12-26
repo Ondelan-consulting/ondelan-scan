@@ -115,11 +115,12 @@ describe("R7b init --agent jail", () => {
   it("never overwrites, refuses a symlinked directory, refuses a symlinked file, refuses outside root", async () => {
     const root = tmp("r7b-init-");
     const first = initAgentFiles({ root, agent: "cursor", dryRun: false });
-    expect(first.written.length).toBe(3);
+    const expected = first.written.length;
+    expect(expected).toBeGreaterThanOrEqual(3);
     writeFileSync(join(root, "AGENTS.md"), "# keep\n");
     const second = initAgentFiles({ root, agent: "cursor", dryRun: false });
     expect(second.written.length).toBe(0);
-    expect(second.skipped.length).toBe(3);
+    expect(second.skipped.length).toBe(expected);
 
     const dirRoot = tmp("r7b-init-dirlink-");
     const outside = tmp("r7b-init-out-");

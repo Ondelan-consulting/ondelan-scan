@@ -48,6 +48,7 @@ patterns:
     const yaml = loadYamlChecks();
     const ids = yaml.map((c) => c.meta.id);
     expect(ids).toContain("s8-user-metadata-roles");
+    expect(ids).toContain("s10-storage-public");
     expect(ids).toContain("s11-firebase-open-rules");
     expect(ids).toContain("s17-malicious-skill-text");
   });

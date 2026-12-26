@@ -41,7 +41,13 @@ export const SPEND_CAP =
   /maxDailyTokens|tokens_used|llm_usage|enforceLlmBudget|maxOutputTokens|daily.?token/i;
 
 export const AUTH_CHECK =
-  /getUser\s*\(|auth\(\s*\)|getServerSession|requireAuth|authorize\s*\(|verifyToken|getClaims\s*\(/i;
+  /getUser\s*\(|auth\(\s*\)|getServerSession|requireAuth|authorize\s*\(|verifyToken|getClaims\s*\(|currentUser\s*\(|auth\.protect\s*\(|getAuth\s*\(/i;
+
+/** Test / spec paths. New high-signal checks skip these to keep false positives down. */
+export function isTestPath(rel: string): boolean {
+  const n = rel.replace(/\\/g, "/");
+  return /(^|\/)(tests?|__tests__|spec)\//i.test(n) || /\.(test|spec)\.(t|j)sx?$/i.test(n);
+}
 
 export const GET_SESSION_ONLY = /getSession\s*\(/;
 
