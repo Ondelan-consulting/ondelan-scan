@@ -24,6 +24,23 @@ export function has(content: string, re: RegExp): boolean {
   return re.test(content);
 }
 
+/** Index of the webhook handler, not an import Stripe line. */
+export function webhookHandlerIndex(content: string): number {
+  const patterns = [
+    /\bexport\s+async\s+function\s+POST\b/,
+    /\bexport\s+(?:const|let|var)\s+POST\b/,
+    /\bDeno\.serve\s*\(/,
+    /\b(?:req|request)\.json\s*\(/,
+    /\bJSON\.parse\s*\(/,
+  ];
+  for (const p of patterns) {
+    const idx = content.search(p);
+    if (idx >= 0) return idx;
+  }
+  const stripe = content.search(/stripe/i);
+  return stripe >= 0 ? stripe : 0;
+}
+
 export function projectHas(files: IndexedFile[], re: RegExp): boolean {
   return files.some((f) => has(f.content, re));
 }

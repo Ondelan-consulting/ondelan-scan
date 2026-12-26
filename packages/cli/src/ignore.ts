@@ -12,6 +12,26 @@ export interface IgnoreRule {
 
 const IGNORE_FILE = ".ondelan-scanignore";
 
+/** True when `.gitignore` already lists `.ondelan` (with or without leading/trailing slash). */
+export function gitignoreIgnoresOndelan(root: string): boolean {
+  const p = join(root, ".gitignore");
+  if (!existsSync(p)) return false;
+  try {
+    for (const raw of readFileSync(p, "utf8").split(/\r?\n/)) {
+      const hash = raw.indexOf("#");
+      const line = (hash === -1 ? raw : raw.slice(0, hash)).trim();
+      if (!line) continue;
+      const n = line.replace(/\\/g, "/").replace(/\/+$/, "");
+      if (n === ".ondelan" || n === "/.ondelan" || n === "**/.ondelan") return true;
+      if (n === ".ondelan/**" || n === "/.ondelan/**") return true;
+      if (n.endsWith("/.ondelan")) return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 export function loadScanIgnore(root: string): IgnoreRule[] {
   const p = join(root, IGNORE_FILE);
   if (!existsSync(p)) return [];

@@ -96,7 +96,9 @@ describe("report paid section", () => {
     writeFileSync(join(dir, "README.md"), "x\n");
     const result = await runScan(baseOpts(dir, { out: dir, json: true }));
     expect(result.report.paidReview.length).toBeGreaterThan(3);
-    expect(result.terminal).toMatch(/available in the paid review/i);
+    expect(result.terminal).toMatch(/Outside static scanner scope/i);
+    expect(result.terminal).not.toMatch(/available in the paid review/i);
+    expect(result.terminal).not.toMatch(/\$149|\$499/);
     expect(result.terminal).toMatch(/Built by Ondelan Conseil/);
     expect(result.terminal).not.toMatch(/buy\.stripe\.com/);
   });

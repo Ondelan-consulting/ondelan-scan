@@ -117,8 +117,8 @@ function phaseLabel(state: ProgressState): string {
     const filesCurrent = state.filesCurrent;
     const current = state.current ?? 0;
     const total = state.total;
-    const pct =
-      total !== undefined && total > 0 ? `${Math.round(clamp(current / total, 0, 1) * 100)}%` : undefined;
+    const ratio = checkingRatio(state);
+    const pct = ratio !== undefined ? `${Math.round(ratio * 100)}%` : undefined;
     const filePart =
       filesTotal !== undefined
         ? `${filesCurrent ?? 0}/${filesTotal} files`
@@ -130,14 +130,19 @@ function phaseLabel(state: ProgressState): string {
   return "Finishing";
 }
 
+/** Prefer file counts so 9/9 files is 100%, not a mid-check work-unit percent. */
+function checkingRatio(state: ProgressState): number | undefined {
+  const filesTotal = state.filesTotal;
+  if (filesTotal && filesTotal > 0) return clamp((state.filesCurrent ?? 0) / filesTotal, 0, 1);
+  const total = state.total;
+  if (total && total > 0) return clamp((state.current ?? 0) / total, 0, 1);
+  return undefined;
+}
+
 function ratioOf(state: ProgressState): number {
   if (state.phase === "finishing") return 1;
   if (state.phase === "walking") return 0;
-  const total = state.total;
-  if (total && total > 0) return clamp((state.current ?? 0) / total, 0, 1);
-  const filesTotal = state.filesTotal;
-  if (filesTotal && filesTotal > 0) return clamp((state.filesCurrent ?? 0) / filesTotal, 0, 1);
-  return 0;
+  return checkingRatio(state) ?? 0;
 }
 
 function composeLine(state: ProgressState, columns: number, color: boolean): string {
@@ -191,6 +196,7 @@ class TtyProgress implements ScanProgress {
 
   update(next: ProgressState): void {
     if (this.closed) return;
+    const phaseChanged = Boolean(next.phase && next.phase !== this.state.phase);
     if (next.phase) this.state.phase = next.phase;
     if (next.current !== undefined) this.state.current = next.current;
     if (next.total !== undefined) this.state.total = next.total;
@@ -201,7 +207,10 @@ class TtyProgress implements ScanProgress {
     this.pending = { ...this.state };
     const t = this.opts.now();
     const wait = this.opts.minIntervalMs - (t - this.lastWriteAt);
-    if (!this.painted || wait <= 0) {
+    // Phase changes (walking -> checking -> finishing) always paint so a
+    // scan faster than minIntervalMs still emits "N/M files" instead of
+    // jumping from "Discovering files..." to a cleared "Finishing" bar.
+    if (!this.painted || wait <= 0 || phaseChanged) {
       this.flush();
       return;
     }
@@ -214,7 +223,10 @@ class TtyProgress implements ScanProgress {
   finish(): void {
     if (this.closed) return;
     this.clearTimer();
-    if (this.pending) this.flush();
+    // Never paint "Finishing" at teardown: the CLI clears the line *before*
+    // the report, so a last-moment finishing flush would leak after stdout.
+    if (this.pending && this.pending.phase !== "finishing") this.flush();
+    this.pending = undefined;
     this.closed = true;
     this.detach();
     if (this.painted) {

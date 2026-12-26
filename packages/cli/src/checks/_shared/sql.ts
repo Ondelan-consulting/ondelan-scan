@@ -140,6 +140,23 @@ function evidenceOf(file: IndexedFile, index: number): string {
   return `${file.relPath.replace(/\\/g, "/")}:${lineAt(file.content, index)}`;
 }
 
+/** Point at USING / WITH CHECK, not the CREATE POLICY keyword. */
+function policyPredicateIndex(
+  content: string,
+  stmtStart: number,
+  preferUsing: boolean,
+  preferCheck: boolean,
+): number {
+  const slice = content.slice(Math.max(0, stmtStart));
+  const usingRel = slice.search(/\bUSING\s*\(/i);
+  const checkRel = slice.search(/\bWITH\s+CHECK\s*\(/i);
+  if (preferUsing && usingRel >= 0) return stmtStart + usingRel;
+  if (preferCheck && checkRel >= 0) return stmtStart + checkRel;
+  if (usingRel >= 0) return stmtStart + usingRel;
+  if (checkRel >= 0) return stmtStart + checkRel;
+  return stmtStart;
+}
+
 function ident(quoted?: string, bare?: string): string {
   return (quoted ?? bare ?? "").replace(/""/g, '"');
 }
@@ -313,6 +330,8 @@ function parseFileWithPg(file: IndexedFile): FileAst | undefined {
         if (t) {
           const roleList = roleNames(pol.roles);
           const hasAuthUid = nodeHasAuthUid(pol.qual) || nodeHasAuthUid(pol.with_check);
+          const usingTrue = isTrueConst(pol.qual);
+          const checkTrue = isTrueConst(pol.with_check);
           ast.policies.push({
             name: pol.policy_name,
             schema: t.schema,
@@ -321,10 +340,10 @@ function parseFileWithPg(file: IndexedFile): FileAst | undefined {
             roles: roleList.join(", "),
             using: "",
             withCheck: "",
-            usingTrue: isTrueConst(pol.qual),
-            checkTrue: isTrueConst(pol.with_check),
+            usingTrue,
+            checkTrue,
             hasAuthUid,
-            evidence: evidenceOf(file, loc),
+            evidence: evidenceOf(file, policyPredicateIndex(file.content, loc, usingTrue, checkTrue)),
           });
         }
       }
@@ -444,6 +463,8 @@ function fallbackParse(file: IndexedFile): FileAst {
       withCheck = extractBalanced(body, paren).trim();
     }
     const preds = `${using} ${withCheck}`;
+    const usingTrue = isAlwaysTrue(using);
+    const checkTrue = isAlwaysTrue(withCheck);
     ast.policies.push({
       name: nameTok.ident,
       schema,
@@ -452,10 +473,10 @@ function fallbackParse(file: IndexedFile): FileAst {
       roles: roleList.join(", "),
       using,
       withCheck,
-      usingTrue: isAlwaysTrue(using),
-      checkTrue: isAlwaysTrue(withCheck),
+      usingTrue,
+      checkTrue,
       hasAuthUid: /auth\.uid\s*\(/i.test(preds),
-      evidence: evidenceOf(file, m.index),
+      evidence: evidenceOf(file, policyPredicateIndex(file.content, m.index, usingTrue, checkTrue)),
     });
   }
 

@@ -38,12 +38,16 @@ const check: Check = {
     const disabled = new Set(toml ? parseDisabledJwt(toml.content) : []);
     if (toml) {
       for (const name of disabled) {
-        const idx = toml.content.search(new RegExp(`\\[functions\\.${name}\\]`));
+        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const headerIdx = toml.content.search(new RegExp(`\\[functions\\.${escaped}\\]`));
+        const sliceStart = headerIdx >= 0 ? headerIdx : 0;
+        const jwtRel = toml.content.slice(sliceStart).search(/verify_jwt\s*=\s*false/i);
+        const idx = jwtRel >= 0 ? sliceStart + jwtRel : sliceStart;
         findings.push(
           finding(check.meta, {
             ruleId: "verify-jwt-false",
             title: `Edge Function ${name} has verify_jwt = false`,
-            evidence: evidence(toml, idx >= 0 ? idx : 0),
+            evidence: evidence(toml, idx),
             message: `${name} is callable without a user JWT at the gateway. The function must authenticate itself.`,
             fix: "Set verify_jwt = true, or keep it false only for webhooks that verify a provider signature. Suggested, unreviewed.",
           }),

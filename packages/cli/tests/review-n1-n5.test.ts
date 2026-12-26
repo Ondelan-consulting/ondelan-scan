@@ -192,12 +192,25 @@ describe("N5 / R2-1 SARIF locations and official schema", () => {
       runs: {
         results: {
           locations?: {
-            physicalLocation?: { artifactLocation?: { uri?: string; uriBaseId?: string } };
+            physicalLocation?: {
+              artifactLocation?: { uri?: string; uriBaseId?: string };
+              region?: { startLine?: number };
+            };
             logicalLocations?: unknown[];
           }[];
         }[];
       }[];
     };
+    const slopPhysical = (doc.runs[0]?.results ?? []).flatMap((r) => r.locations ?? []).filter((loc) => loc.physicalLocation);
+    expect(slopPhysical.length).toBeGreaterThan(0);
+    for (const loc of slopPhysical) {
+      const uri = loc.physicalLocation?.artifactLocation?.uri ?? "";
+      expect(uri).toMatch(/package\.json$/);
+      expect(uri).not.toMatch(/\s/);
+      expect(uri).not.toMatch(/dependency/i);
+      expect(loc.physicalLocation?.artifactLocation?.uriBaseId).toBe("%SRCROOT%");
+      expect(loc.physicalLocation?.region?.startLine).toBeGreaterThan(0);
+    }
     for (const r of doc.runs[0]?.results ?? []) {
       for (const loc of r.locations ?? []) {
         if (loc.physicalLocation) {

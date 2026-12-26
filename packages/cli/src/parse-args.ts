@@ -36,7 +36,7 @@ export interface CliOptions {
   proveOwnership: boolean;
   online: boolean;
   verbose: boolean;
-  /** Suppress the scan progress bar. */
+  /** Suppress the banner, progress bar, and extra footer. Stay quiet on 0 findings. */
   quiet: boolean;
   format: OutputFormat;
   failOn: FailOn;
@@ -348,7 +348,7 @@ Options:
   --prove-ownership     Generate a well-known token for --url
   --online              Allow read-only npm registry lookups (slopsquat existence)
   --verbose             List skipped paths (unreadable files, escaped/cyclic symlinks)
-  -q, --quiet           Suppress the scan progress bar
+  -q, --quiet           Suppress banner and progress; print findings only (silent on 0 findings)
   -h, --help            Show this help
   -v, --version         Print version
 

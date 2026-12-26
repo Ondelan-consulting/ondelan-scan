@@ -205,7 +205,10 @@ describe("QA3 git-history identifiers vs key material", () => {
       "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJvbGUiOiJzZXJ2aWNlX3JvbGUiLCJyZWYiOiJmYWtlcHJvaiJ9.FAKESIGNATURE";
     writeFileSync(join(dir, "leaked.ts"), `export const k = "${jwt}";\n`);
     spawnSync("git", ["add", "leaked.ts"], { cwd: dir });
-    spawnSync("git", ["commit", "-m", "leak"], { cwd: dir });
+    spawnSync("git", ["-c", "commit.gpgsign=false", "commit", "-m", "leak"], { cwd: dir });
+    writeFileSync(join(dir, "leaked.ts"), "export const k = process.env.SUPABASE_SERVICE_ROLE_KEY;\n");
+    spawnSync("git", ["add", "leaked.ts"], { cwd: dir });
+    spawnSync("git", ["-c", "commit.gpgsign=false", "commit", "-m", "remove"], { cwd: dir });
     const hot = await runScan(baseOpts(dir));
     expect(hot.report.findings.some((f) => f.checkId === "secrets-git-history")).toBe(true);
     expect(hot.terminal).not.toContain(jwt.slice(0, 20));

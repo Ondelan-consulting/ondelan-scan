@@ -3,6 +3,7 @@
 
 import { formatDuration } from "../color.js";
 import { CTA } from "../cta.js";
+import { OUT_OF_SCOPE_HEADING } from "../paid.js";
 import type { Severity } from "../checks/types.js";
 import type { Reporter, ScanReport } from "./types.js";
 import { CATEGORY_LABEL, truncatedNotes } from "./types.js";
@@ -221,8 +222,8 @@ export const htmlReporter: Reporter = {
         ? `<ul>${notChecked}</ul>`
         : `<p class="muted">Every loaded free check ran. That is still not a guarantee of security.</p>`
     }
-    <h2>Not checked / available in the paid review</h2>
-    <p class="muted">Findings above are never paywalled. The items below are human work, not CLI flags.</p>
+    <h2>${esc(OUT_OF_SCOPE_HEADING)}</h2>
+    <p class="muted">These items need a live app, two accounts, or human review. They are not CLI flags.</p>
     <ul>
       ${report.paidReview.map((p) => `<li><strong>${esc(p.title)}</strong> (<code>${esc(p.id)}</code>): ${esc(p.reason)}</li>`).join("\n")}
     </ul>

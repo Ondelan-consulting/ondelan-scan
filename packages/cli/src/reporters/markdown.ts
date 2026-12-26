@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ctaMarkdown } from "../cta.js";
+import { OUT_OF_SCOPE_HEADING } from "../paid.js";
 import type { Reporter, ScanReport } from "./types.js";
 import { CATEGORY_LABEL } from "./types.js";
 
@@ -90,9 +91,9 @@ export const markdownReporter: Reporter = {
       }
     }
     lines.push("");
-    lines.push("## Not checked / available in the paid review");
+    lines.push(`## ${OUT_OF_SCOPE_HEADING}`);
     lines.push("");
-    lines.push("These are **not** in the free CLI. Findings above are never paywalled.");
+    lines.push("These items need a live app, two accounts, or human review. They are not CLI flags.");
     lines.push("");
     for (const p of report.paidReview) {
       lines.push(`- **${p.title}** (\`${p.id}\`): ${p.reason}`);

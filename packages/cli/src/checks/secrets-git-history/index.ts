@@ -33,6 +33,19 @@ const check: Check = {
       cwd: ctx.root,
       kind: "grep",
     });
+    const headValues = new Set<string>();
+    const headGre = runGit(["grep", "-I", "-n", "-E", gitHistoryPattern(), "HEAD"], {
+      cwd: ctx.root,
+      kind: "grep",
+    });
+    if (headGre.status === 0) {
+      for (const line of (headGre.stdout || "").split("\n")) {
+        if (!line) continue;
+        const parts = line.split(":");
+        const raw = parts.slice(3).join(":").trim() || parts.slice(2).join(":").trim();
+        for (const hit of matchSecrets(raw)) headValues.add(hit.value);
+      }
+    }
     const findings: Finding[] = [];
     const seen = new Set<string>();
     for (const line of (gre.stdout || "").split("\n")) {
@@ -47,6 +60,7 @@ const check: Check = {
       const raw = parts.slice(3).join(":").trim();
       const hits = matchSecrets(raw);
       if (!hits.length) continue;
+      if (hits.some((h) => headValues.has(h.value))) continue;
       const snippet = redactText(hits[0]?.value ?? raw);
       findings.push(
         finding(check.meta, {

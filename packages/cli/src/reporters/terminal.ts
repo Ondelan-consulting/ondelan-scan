@@ -3,6 +3,7 @@
 
 import { ansi, formatDuration } from "../color.js";
 import { ctaMarkdown } from "../cta.js";
+import { OUT_OF_SCOPE_HEADING } from "../paid.js";
 import type { Severity } from "../checks/types.js";
 import type { RenderOptions, Reporter, ScanReport } from "./types.js";
 import { truncatedNotes } from "./types.js";
@@ -126,7 +127,7 @@ export function renderTerminal(report: ScanReport, opts: TerminalRenderOptions =
     lines.push("");
   }
 
-  lines.push("Not checked / available in the paid review:");
+  lines.push(`${OUT_OF_SCOPE_HEADING}:`);
   for (const p of report.paidReview) {
     lines.push(`  - ${p.title}`);
   }

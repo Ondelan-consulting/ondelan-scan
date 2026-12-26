@@ -319,11 +319,11 @@ export async function runScan(
   }
   notChecked.push({
     checkId: "slopsquat-packages:recency",
-    reason: "Does not flag packages only because they were published recently. That needs registry metadata (paid feed / review).",
+    reason: "Does not flag packages only because they were published recently. That needs registry metadata outside this scanner.",
   });
   notChecked.push({
     checkId: "s2-inverted-auth-rpc",
-    reason: "Static S2 flags authenticated policies with no auth.uid(). Negated/inverted RPC guards and two-account tests are a paid review.",
+    reason: "Static S2 flags authenticated policies with no auth.uid(). Negated/inverted RPC guards and two-account tests are outside static scanner scope.",
   });
 
   if (opts.db) {
@@ -334,8 +334,6 @@ export async function runScan(
   } else {
     await execute();
   }
-
-  progress?.update({ phase: "finishing" });
 
   const rlsIds = new Set(["supabase-migration-rls", "supabase-policy-too-broad", "live-db-rls"]);
   const rlsFindings = findings.filter((f) => rlsIds.has(f.checkId));

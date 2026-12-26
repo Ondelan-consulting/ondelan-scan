@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { evidence } from "../../walk.js";
-import { STRIPE_SIGNATURE, has } from "../_shared/text.js";
+import { STRIPE_SIGNATURE, has, webhookHandlerIndex } from "../_shared/text.js";
 import { finding, type Check, type Finding } from "../types.js";
 import { stripeWebhookFix } from "../../fix/templates.js";
 
@@ -49,7 +49,7 @@ const check: Check = {
       findings.push(
         finding(check.meta, {
           title: "Stripe webhook has no event-id dedupe",
-          evidence: evidence(file, Math.max(0, file.content.search(/stripe/i))),
+          evidence: evidence(file, webhookHandlerIndex(file.content)),
           message:
             "This webhook processes Stripe events without recording event.id. Retries can apply the same payment or subscription change twice.",
           fix: "Insert event.id into a stripe_events table with a primary key (service_role only, RLS on, no anon policies) and treat unique-violation as a duplicate 200.",

@@ -101,9 +101,14 @@ export function isSupabaseSecretKey(value: string): boolean {
   return false;
 }
 
-/** Cheap reject: most source files contain none of these prefixes. */
+/**
+ * Cheap reject: most source files contain none of these prefixes.
+ * Must include hyphenated LLM prefixes (`sk-proj-`, `sk-ant-`, legacy `sk-`)
+ * as well as underscore Stripe prefixes (`sk_live_`). `sk_` alone misses
+ * OpenAI/Anthropic keys, so a file with only those never reached SECRET_SPECS.
+ */
 const SECRET_PREFIX =
-  /sk_|rk_|whsec_|gsk_|sb_secret_|sbp_|ghp_|github_pat_|AKIA|xox[bpas]-|AIza|postgres(?:ql)?:\/\/|mysql:\/\/|mongodb(?:\+srv)?:\/\/|eyJ/;
+  /sk_|sk-|rk_|whsec_|gsk_|sb_secret_|sbp_|ghp_|github_pat_|AKIA|xox[bpas]-|AIza|postgres(?:ql)?:\/\/|mysql:\/\/|mongodb(?:\+srv)?:\/\/|eyJ/;
 
 export function matchSecrets(content: string): SecretHit[] {
   if (!SECRET_PREFIX.test(content)) return [];

@@ -56,7 +56,7 @@ const check: Check = {
             severity: "high",
             title: `Policy ${p.name} on ${p.schema}.${p.table} is for authenticated but has no auth.uid() predicate`,
             evidence: p.evidence,
-            message: `S2: policy "${p.name}" applies to authenticated without an ownership check. That is the inverted/too-broad guard class (The Register, Feb 2026). Cross-user tests are a paid review.`,
+            message: `S2: policy "${p.name}" applies to authenticated without an ownership check. That is the inverted/too-broad guard class (The Register, Feb 2026). Cross-user tests are outside static scanner scope.`,
             fix: "Add USING (user_id = (SELECT auth.uid())). Suggested, unreviewed.",
           }),
         );
