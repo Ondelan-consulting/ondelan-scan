@@ -29,6 +29,86 @@ function envLineIsPublic(line: string): boolean {
   return /^(NEXT_PUBLIC_|VITE_|PUBLIC_)/.test(line.trim());
 }
 
+function posixJoin(...parts: string[]): string {
+  const out: string[] = [];
+  for (const part of parts) {
+    for (const p of part.replace(/\\/g, "/").split("/")) {
+      if (!p || p === ".") continue;
+      if (p === "..") {
+        out.pop();
+        continue;
+      }
+      out.push(p);
+    }
+  }
+  return out.join("/");
+}
+
+function importerDir(rel: string): string {
+  const n = rel.replace(/\\/g, "/");
+  const i = n.lastIndexOf("/");
+  return i === -1 ? "" : n.slice(0, i);
+}
+
+const IMPORT_SPEC =
+  /\bfrom\s*["']([^"']+)["']|\bimport\s*\(\s*["']([^"']+)["']\s*\)|\brequire\s*\(\s*["']([^"']+)["']\s*\)|\bimport\s+["']([^"']+)["']/g;
+
+function importSpecs(content: string): string[] {
+  const out: string[] = [];
+  for (const m of content.matchAll(IMPORT_SPEC)) {
+    const spec = m[1] ?? m[2] ?? m[3] ?? m[4];
+    if (spec) out.push(spec);
+  }
+  return out;
+}
+
+function candidateRels(fromRel: string, spec: string): string[] {
+  const n = spec.replace(/\\/g, "/");
+  const bases: string[] = [];
+  if (n.startsWith("./") || n.startsWith("../")) {
+    bases.push(posixJoin(importerDir(fromRel), n));
+  } else if (n.startsWith("@/")) {
+    const rest = n.slice(2);
+    bases.push(posixJoin("src", rest), rest);
+  } else {
+    return [];
+  }
+  const exts = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
+  const out: string[] = [];
+  for (const base of bases) {
+    const stripped = base.replace(/\.(tsx?|jsx?|mjs|cjs)$/i, "");
+    out.push(base, stripped);
+    for (const ext of exts) {
+      out.push(`${stripped}${ext}`, `${stripped}/index${ext}`);
+    }
+  }
+  return out;
+}
+
+/** Files imported (transitively) by `"use client"` / client components. */
+function filesImportedByClient(files: IndexedFile[]): Set<string> {
+  const byRel = new Map(files.map((f) => [f.relPath.replace(/\\/g, "/"), f]));
+  const imported = new Set<string>();
+  const queue: IndexedFile[] = files.filter(isClientExposure);
+  const seen = new Set(queue.map((f) => f.relPath.replace(/\\/g, "/")));
+  while (queue.length) {
+    const file = queue.pop()!;
+    for (const spec of importSpecs(file.content)) {
+      for (const cand of candidateRels(file.relPath, spec)) {
+        const hit = byRel.get(cand);
+        if (!hit) continue;
+        const key = hit.relPath.replace(/\\/g, "/");
+        imported.add(key);
+        if (!seen.has(key)) {
+          seen.add(key);
+          queue.push(hit);
+        }
+      }
+    }
+  }
+  return imported;
+}
+
 function lineContaining(content: string, index: number): string {
   const start = content.lastIndexOf("\n", index - 1) + 1;
   const end = content.indexOf("\n", index);
@@ -57,10 +137,12 @@ const check: Check = {
   },
   async detect(ctx) {
     const findings: Finding[] = [];
+    const importedByClient = filesImportedByClient(ctx.files);
 
     for (const file of ctx.files) {
       const publicEnv = file.kind === "env";
-      const clienty = isClientExposure(file);
+      const rel = file.relPath.replace(/\\/g, "/");
+      const clienty = isClientExposure(file) || importedByClient.has(rel);
       const serverOnly = isProvablyServerOnly(file);
 
       if (publicEnv) {

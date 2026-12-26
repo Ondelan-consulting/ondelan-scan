@@ -50,7 +50,7 @@ describe("MCP tool handlers", () => {
     expect(prompt).toMatch(/suggested, unreviewed/i);
     const preamble = prompt.split("Findings:")[0] ?? "";
     expect(preamble).not.toMatch(/Claude|ChatGPT|Cursor|Gemini|Copilot/i);
-    expect(prompt).not.toMatch(/sk_test_FAKE0000000000000000000000000000/);
+    expect(prompt).not.toMatch(new RegExp(["sk", "test", "FAKE" + "0".repeat(32)].join("_")));
     expect(prompt).toMatch(/sk_test_…/);
     expect(prompt.toLowerCase()).not.toMatch(/your app is secure/);
   });

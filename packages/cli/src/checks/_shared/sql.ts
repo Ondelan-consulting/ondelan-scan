@@ -169,6 +169,26 @@ function evidenceOf(file: IndexedFile, index: number): string {
   return `${file.relPath.replace(/\\/g, "/")}:${lineAt(file.content, index)}`;
 }
 
+/** Point at USING / WITH CHECK, not the CREATE POLICY keyword. Stay inside this statement. */
+function policyPredicateIndex(
+  content: string,
+  stmtStart: number,
+  preferUsing: boolean,
+  preferCheck: boolean,
+  stmtLen?: number,
+): number {
+  const start = Math.max(0, stmtStart);
+  const end = typeof stmtLen === "number" && stmtLen > 0 ? start + stmtLen : statementEnd(content, start);
+  const slice = content.slice(start, Math.max(start, end));
+  const usingRel = slice.search(/\bUSING\s*\(/i);
+  const checkRel = slice.search(/\bWITH\s+CHECK\s*\(/i);
+  if (preferUsing && usingRel >= 0) return start + usingRel;
+  if (preferCheck && checkRel >= 0) return start + checkRel;
+  if (usingRel >= 0) return start + usingRel;
+  if (checkRel >= 0) return start + checkRel;
+  return start;
+}
+
 function ident(quoted?: string, bare?: string): string {
   return (quoted ?? bare ?? "").replace(/""/g, '"');
 }
@@ -591,6 +611,8 @@ function parseFileWithPg(file: IndexedFile): FileAst | undefined {
           const withCheck =
             fromSrc.withCheck ||
             (isFalseConst(pol.with_check) ? "false" : isTrueConst(pol.with_check) ? "true" : "");
+          const usingTrue = isTrueConst(pol.qual) || isAlwaysTrue(using);
+          const checkTrue = isTrueConst(pol.with_check) || isAlwaysTrue(withCheck);
           ast.policies.push(
             fillPolicyPredicates({
               name: pol.policy_name,
@@ -600,13 +622,16 @@ function parseFileWithPg(file: IndexedFile): FileAst | undefined {
               roles: roleList.join(", "),
               using,
               withCheck,
-              usingTrue: isTrueConst(pol.qual) || isAlwaysTrue(using),
-              checkTrue: isTrueConst(pol.with_check) || isAlwaysTrue(withCheck),
+              usingTrue,
+              checkTrue,
               usingFalse: isFalseConst(pol.qual) || isAlwaysFalse(using),
               checkFalse: isFalseConst(pol.with_check) || isAlwaysFalse(withCheck),
               hasAuthUid,
               hasOwnershipCheck: hasAuthUid || calls.some((n) => isOwnershipHelperName(n)),
-              evidence: evidenceOf(file, loc),
+              evidence: evidenceOf(
+                file,
+                policyPredicateIndex(file.content, loc, usingTrue, checkTrue, wrap.stmt_len),
+              ),
               funcCalls: calls,
             }),
           );
@@ -810,6 +835,8 @@ function fallbackParse(file: IndexedFile): FileAst {
       const paren = body.indexOf("(", checkIdx);
       withCheck = extractBalanced(body, paren).trim();
     }
+    const usingTrue = isAlwaysTrue(using);
+    const checkTrue = isAlwaysTrue(withCheck);
     ast.policies.push(
       fillPolicyPredicates({
         name: nameTok.ident,
@@ -819,13 +846,13 @@ function fallbackParse(file: IndexedFile): FileAst {
         roles: roleList.join(", "),
         using,
         withCheck,
-        usingTrue: isAlwaysTrue(using),
-        checkTrue: isAlwaysTrue(withCheck),
+        usingTrue,
+        checkTrue,
         usingFalse: isAlwaysFalse(using),
         checkFalse: isAlwaysFalse(withCheck),
         hasAuthUid: /auth\.uid\s*\(/i.test(`${using} ${withCheck}`),
         hasOwnershipCheck: false,
-        evidence: evidenceOf(file, m.index),
+        evidence: evidenceOf(file, policyPredicateIndex(file.content, m.index, usingTrue, checkTrue)),
         funcCalls: funcCallsFromExpr(`${using} ${withCheck}`),
       }),
     );

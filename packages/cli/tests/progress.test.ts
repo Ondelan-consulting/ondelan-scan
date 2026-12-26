@@ -94,6 +94,59 @@ describe("createProgress TTY", () => {
     expect(out).not.toMatch(COLOR_SGR);
   });
 
+  it("shows 100% when every file is scanned even if check work is at 70%", () => {
+    const tty = mockTty();
+    const p = createProgress({
+      enabled: true,
+      stream: tty.stream,
+      env: { FORCE_COLOR: "0" },
+      format: "terminal",
+      minIntervalMs: 0,
+    });
+    p.update({
+      phase: "checking",
+      current: 7,
+      total: 10,
+      filesCurrent: 9,
+      filesTotal: 9,
+    });
+    const out = tty.text();
+    expect(out).toMatch(/9\/9 files/);
+    expect(out).toMatch(/100%/);
+    expect(out).not.toMatch(/70%/);
+    p.finish();
+  });
+
+  it("paints N/M files on phase change even when the clock never advances past the throttle", () => {
+    let now = 1_000;
+    const tty = mockTty();
+    const p = createProgress({
+      enabled: true,
+      stream: tty.stream,
+      env: { FORCE_COLOR: "0" },
+      format: "terminal",
+      minIntervalMs: 80,
+      now: () => now,
+    });
+    p.update({ phase: "walking", current: 1 });
+    now += 1;
+    p.update({
+      phase: "checking",
+      current: 0,
+      total: 4,
+      filesCurrent: 0,
+      filesTotal: 4,
+    });
+    now += 1;
+    p.update({ phase: "finishing" });
+    p.finish();
+    const out = tty.text();
+    expect(out).toContain("Discovering files... (1 found)");
+    expect(out).toMatch(/0\/4 files/);
+    expect(out).toContain("Finishing");
+    expect(out.endsWith(PROGRESS_CLEAR)).toBe(true);
+  });
+
   it("uses subtle color when FORCE_COLOR is on", () => {
     const tty = mockTty();
     const p = createProgress({
@@ -217,8 +270,13 @@ describe("CLI wiring", () => {
     expect(stderr.text()).toContain("Discovering files...");
     expect(stderr.text()).toMatch(/\d+\/\d+ files/);
     expect(stderr.text()).toContain(PROGRESS_CLEAR);
+    expect(stderr.text()).not.toMatch(/Finishing/);
+    const lastClear = stderr.text().lastIndexOf(PROGRESS_CLEAR);
+    const footer = stderr.text().indexOf("No report files written");
+    expect(footer).toBeGreaterThan(lastClear);
     expect(stdout.text()).not.toContain("\r");
     expect(stdout.text()).not.toContain("Discovering files...");
+    expect(stdout.text()).not.toContain("Finishing");
     expect(stdout.text()).toMatch(/No issues found by these checks|Findings:/);
   });
 

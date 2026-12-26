@@ -67,6 +67,10 @@ export function hardenGitArgs(args: readonly string[], kind: GitCallKind = "read
   const prefix = ["-c", "core.fsmonitor=false", "-c", `core.hooksPath=${HOOKS_PATH}`];
   if (kind !== "write") {
     prefix.push("-c", "protocol.file.allow=never");
+  } else {
+    // Local --fix-commit branches are unreviewed templates. Never wait on the
+    // user's GPG/SSH signer (commit.gpgsign in ~/.gitconfig hangs CI).
+    prefix.push("-c", "commit.gpgsign=false");
   }
   return [...prefix, ...args];
 }

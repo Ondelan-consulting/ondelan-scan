@@ -13,6 +13,7 @@ import {
   isHttpEndpointFile,
   search,
   stripCodeComments,
+  webhookHandlerIndex,
 } from "../_shared/text.js";
 import { finding, type Check, type Finding } from "../types.js";
 import { stripeWebhookFix } from "../../fix/templates.js";
@@ -75,7 +76,7 @@ const check: Check = {
         findings.push(
           finding(check.meta, {
             title: "Stripe webhook handler has no signature verification",
-            evidence: evidence(file, file.content.search(/stripe/i)),
+            evidence: evidence(file, webhookHandlerIndex(file.content)),
             message:
               "This handler looks like a Stripe webhook but never calls constructEvent or constructEventAsync. Anyone who can hit the URL can forge events.",
             fix: "Read the raw body, then stripe.webhooks.constructEvent(rawBody, signature, webhookSecret). Reject on failure.",
