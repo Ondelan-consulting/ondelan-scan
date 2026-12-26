@@ -72,6 +72,7 @@ describe("hardened git runner", () => {
     expect(writeArgs[0]).toBe("-c");
     expect(writeArgs).toContain("core.fsmonitor=false");
     expect(writeArgs.join(" ")).toMatch(/core\.hooksPath=\/dev\/null/);
+    expect(writeArgs).toContain("commit.gpgsign=false");
     expect(writeArgs).not.toContain("protocol.file.allow=never");
     expect(writeArgs).toContain("--");
   });

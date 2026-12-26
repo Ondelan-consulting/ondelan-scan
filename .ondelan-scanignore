@@ -1,11 +1,23 @@
 # reason: check fixtures and unit tests are intentionally vulnerable or assemble fake keys
 packages/cli/tests/**
 
+# reason: MCP tests quote fixture keys to assert redaction
+packages/mcp/tests/**
+
 # reason: compiled CLI output is not a user app bundle
 packages/cli/dist/**
 
+# reason: generated copies from npm prepare / pack, not a target app
+packages/cli/skills/**
+packages/cli/schema/**
+packages/mcp/dist/**
+
+# reason: MCP registry / directory catalog copies, not a target app
+distribution/**
+
 # reason: this repository is the scanner implementation (patterns, docs, skills), not a target app
 packages/cli/src/**
+packages/mcp/src/**
 skills/**
 .claude/**
 .cursor/**

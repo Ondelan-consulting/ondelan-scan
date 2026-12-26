@@ -66,25 +66,68 @@ describe("paid catalog", () => {
   });
 });
 
+function gitInit(dir: string) {
+  spawnSync("git", ["-c", "commit.gpgsign=false", "init"], { cwd: dir });
+  spawnSync("git", ["-c", "commit.gpgsign=false", "config", "user.email", "dev@example.com"], { cwd: dir });
+  spawnSync("git", ["-c", "commit.gpgsign=false", "config", "user.name", "Dev"], { cwd: dir });
+  spawnSync("git", ["-c", "commit.gpgsign=false", "config", "commit.gpgsign", "false"], { cwd: dir });
+}
+
+function gitCommit(dir: string, message: string) {
+  spawnSync("git", ["-c", "commit.gpgsign=false", "add", "-A"], { cwd: dir });
+  spawnSync("git", ["-c", "commit.gpgsign=false", "commit", "-m", message], { cwd: dir });
+}
+
 describe("git history secrets (S3)", () => {
   it("flags a key that existed in a past commit and is gone from HEAD", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hist-"));
-    spawnSync("git", ["init"], { cwd: dir });
-    spawnSync("git", ["config", "user.email", "dev@example.com"], { cwd: dir });
-    spawnSync("git", ["config", "user.name", "Dev"], { cwd: dir });
+    gitInit(dir);
     mkdirSync(join(dir, "src"), { recursive: true });
     writeFileSync(join(dir, "src/app.ts"), 'const k = "sk_test_FAKEHISTORY000000000000000";\n');
-    spawnSync("git", ["add", "."], { cwd: dir });
-    spawnSync("git", ["commit", "-m", "leak"], { cwd: dir });
+    gitCommit(dir, "leak");
     writeFileSync(join(dir, "src/app.ts"), "const k = process.env.STRIPE_SECRET_KEY;\n");
-    spawnSync("git", ["add", "."], { cwd: dir });
-    spawnSync("git", ["commit", "-m", "remove"], { cwd: dir });
+    gitCommit(dir, "remove");
 
     const result = await runScan(baseOpts(dir, { out: dir }));
     const hist = result.report.findings.filter((f) => f.checkId === "secrets-git-history");
     expect(hist.length).toBeGreaterThan(0);
     expect(hist[0]?.evidence).toMatch(/commit/);
     expect(JSON.stringify(hist)).not.toContain("FAKEHISTORY000000");
+  });
+
+  it("does not flag a secret that exists only on a remote-tracking sibling branch", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hist-remote-"));
+    gitInit(dir);
+    mkdirSync(join(dir, "src"), { recursive: true });
+    writeFileSync(join(dir, "src/app.ts"), "const k = process.env.STRIPE_SECRET_KEY;\n");
+    gitCommit(dir, "clean");
+    spawnSync("git", ["-c", "commit.gpgsign=false", "checkout", "-b", "evil"], { cwd: dir });
+    writeFileSync(join(dir, "src/app.ts"), 'const k = "sk_test_FAKEREMOTE000000000000000";\n');
+    gitCommit(dir, "leak-on-other-pr");
+    const evil = spawnSync("git", ["rev-parse", "HEAD"], { cwd: dir, encoding: "utf8" }).stdout.trim();
+    spawnSync("git", ["-c", "commit.gpgsign=false", "checkout", "-"], { cwd: dir });
+    spawnSync("git", ["branch", "-D", "evil"], { cwd: dir });
+    spawnSync("git", ["update-ref", "refs/remotes/origin/cursor/other-pr", evil], { cwd: dir });
+
+    const result = await runScan(baseOpts(dir, { out: dir }));
+    const hist = result.report.findings.filter((f) => f.checkId === "secrets-git-history");
+    expect(hist).toHaveLength(0);
+  });
+
+  it("still flags a secret on another local branch", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hist-local-"));
+    gitInit(dir);
+    mkdirSync(join(dir, "src"), { recursive: true });
+    writeFileSync(join(dir, "src/app.ts"), "const k = process.env.STRIPE_SECRET_KEY;\n");
+    gitCommit(dir, "clean");
+    spawnSync("git", ["-c", "commit.gpgsign=false", "checkout", "-b", "wip"], { cwd: dir });
+    writeFileSync(join(dir, "src/app.ts"), 'const k = "sk_test_FAKELOCALBR00000000000000";\n');
+    gitCommit(dir, "leak-local");
+    spawnSync("git", ["-c", "commit.gpgsign=false", "checkout", "-"], { cwd: dir });
+
+    const result = await runScan(baseOpts(dir, { out: dir }));
+    const hist = result.report.findings.filter((f) => f.checkId === "secrets-git-history");
+    expect(hist.length).toBeGreaterThan(0);
   });
 });
 
@@ -96,7 +139,9 @@ describe("report paid section", () => {
     writeFileSync(join(dir, "README.md"), "x\n");
     const result = await runScan(baseOpts(dir, { out: dir, json: true }));
     expect(result.report.paidReview.length).toBeGreaterThan(3);
-    expect(result.terminal).toMatch(/available in the paid review/i);
+    expect(result.terminal).toMatch(/Outside static scanner scope/i);
+    expect(result.terminal).not.toMatch(/available in the paid review/i);
+    expect(result.terminal).not.toMatch(/\$149|\$499/);
     expect(result.terminal).toMatch(/Built by Ondelan Conseil/);
     expect(result.terminal).not.toMatch(/buy\.stripe\.com/);
   });
