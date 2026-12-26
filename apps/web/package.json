@@ -11,7 +11,7 @@
     "lint": "echo 'web: no extra lint (static HTML)'"
   },
   "devDependencies": {
-    "typescript": "5.7.2",
-    "vite": "8.4.4"
+    "typescript": "5.9.3",
+    "vite": "8.4.5"
   }
 }
