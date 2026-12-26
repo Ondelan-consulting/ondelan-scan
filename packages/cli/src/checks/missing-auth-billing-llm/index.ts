@@ -2,7 +2,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { evidence } from "../../walk.js";
-import { AUTH_CHECK, GET_SESSION_ONLY, LLM_CALL, LLM_IMPORT, STRIPE_SIGNATURE, has } from "../_shared/text.js";
+import { isNonProductionPath } from "../_shared/skip-paths.js";
+import {
+  AUTH_CHECK,
+  GET_SESSION_ONLY,
+  LLM_CALL,
+  LLM_IMPORT,
+  NON_JWT_AUTH,
+  STRIPE_SIGNATURE,
+  has,
+  isHttpEndpointFile,
+} from "../_shared/text.js";
 import { finding, type Check, type Finding } from "../types.js";
 
 const BILLING =
@@ -28,11 +38,17 @@ const check: Check = {
     const findings: Finding[] = [];
     for (const file of ctx.files) {
       if (file.kind === "bundle" || file.kind === "migration" || file.kind === "client") continue;
+      const rel = file.relPath.replace(/\\/g, "/");
+      if (isNonProductionPath(rel)) continue;
+      if (!isHttpEndpointFile(rel, file.content)) continue;
+      if (/supabase\.functions\.invoke\s*\(/.test(file.content) && !/Deno\.serve\s*\(|export\s+(?:async\s+)?function\s+(?:GET|POST)/.test(file.content)) {
+        continue;
+      }
       const stripeish = has(file.content, BILLING);
       const llmish = has(file.content, LLM_CALL) || has(file.content, LLM_IMPORT);
       if (!stripeish && !llmish) continue;
-      if (has(file.content, STRIPE_SIGNATURE) && !llmish) continue;
-      if (has(file.content, AUTH_CHECK)) continue;
+      if ((has(file.content, STRIPE_SIGNATURE) || has(file.content, NON_JWT_AUTH)) && !llmish) continue;
+      if (has(file.content, AUTH_CHECK) || has(file.content, NON_JWT_AUTH)) continue;
       const idx = file.content.search(stripeish ? BILLING : LLM_CALL);
       if (has(file.content, GET_SESSION_ONLY)) {
         findings.push(

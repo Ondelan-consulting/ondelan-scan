@@ -120,7 +120,7 @@ const check: Check = {
           title: `${row.schema}.${row.function_name}(${row.args}) is SECURITY DEFINER without search_path`,
           evidence: `${row.schema}.${row.function_name}(${row.args}) prosecdef=true, no search_path in proconfig`,
           message: "Definers without a fixed search_path are a privilege-escalation gadget if a caller can create objects.",
-          fix: "SET search_path = public, pg_temp on the function. REVOKE EXECUTE FROM PUBLIC / anon unless required.",
+          fix: "SET search_path = '' on the function. REVOKE EXECUTE FROM PUBLIC / anon unless required.",
         }),
       );
     }

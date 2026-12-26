@@ -24,6 +24,84 @@ export function has(content: string, re: RegExp): boolean {
   return re.test(content);
 }
 
+/** Strip line and block comments. Strings are left intact enough for detectors. */
+export function stripCodeComments(src: string): string {
+  let out = "";
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    const n = src[i + 1];
+    if (c === "/" && n === "/") {
+      const nl = src.indexOf("\n", i);
+      out += nl === -1 ? "" : "\n";
+      i = nl === -1 ? src.length : nl;
+      continue;
+    }
+    if (c === "/" && n === "*") {
+      const end = src.indexOf("*/", i + 2);
+      out += " ";
+      i = end === -1 ? src.length : end + 2;
+      continue;
+    }
+    if (c === "'" || c === "\"" || c === "`") {
+      const q = c;
+      let j = i + 1;
+      while (j < src.length) {
+        if (src[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (src[j] === q) {
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      out += src.slice(i, j);
+      i = j;
+      continue;
+    }
+    out += c;
+    i += 1;
+  }
+  return out;
+}
+
+export function hasHttpHandler(content: string): boolean {
+  return (
+    /Deno\.serve\s*\(/.test(content) ||
+    /\bserve\s*\(/.test(content) ||
+    /export\s+(?:default\s+)?(?:async\s+)?function\s+(?:GET|POST|PUT|PATCH|DELETE|handler)\b/.test(content) ||
+    /export\s+const\s+(?:GET|POST|PUT|PATCH|DELETE)\s*=/.test(content) ||
+    /\b(?:app|router|server)\.(?:get|post|put|patch|delete|use)\s*\(/.test(content)
+  );
+}
+
+/** HTTP endpoints only — not `_shared` libraries, tests, or client/adapters. */
+export function isHttpEndpointFile(relPath: string, content: string): boolean {
+  const n = relPath.replace(/\\/g, "/");
+  if (/(^|\/)_shared\//i.test(n)) return false;
+  if (/\.test\.(ts|tsx|js|jsx|mjs|cjs)$|\.spec\.(ts|tsx|js|jsx|mjs|cjs)$/i.test(n)) return false;
+  return hasHttpHandler(content);
+}
+
+/** Index of the webhook handler, not an import Stripe line. */
+export function webhookHandlerIndex(content: string): number {
+  const patterns = [
+    /\bexport\s+async\s+function\s+POST\b/,
+    /\bexport\s+(?:const|let|var)\s+POST\b/,
+    /\bDeno\.serve\s*\(/,
+    /\b(?:req|request)\.json\s*\(/,
+    /\bJSON\.parse\s*\(/,
+  ];
+  for (const p of patterns) {
+    const idx = content.search(p);
+    if (idx >= 0) return idx;
+  }
+  const stripe = content.search(/stripe/i);
+  return stripe >= 0 ? stripe : 0;
+}
+
 export function projectHas(files: IndexedFile[], re: RegExp): boolean {
   return files.some((f) => has(f.content, re));
 }
@@ -49,12 +127,28 @@ export function isTestPath(rel: string): boolean {
   return /(^|\/)(tests?|__tests__|spec)\//i.test(n) || /\.(test|spec)\.(t|j)sx?$/i.test(n);
 }
 
+/** Edge/cron/webhook auth that is not a user JWT. */
+export const NON_JWT_AUTH =
+  /timingSafeEqual|timing_safe_equal|constantTimeEqual|secureCompare|crypto\.subtle\.(?:timingSafeEqual|verify)|x-[\w-]*cron-secret|cron[-_]?secret|CRON_SECRET|verifyStripeSignature|constructEvent(?:Async)?\s*\(|stripe-signature|svix-signature|resendWebhook|validateRequest|twilio.*(?:validat|signature)|verify(?:Twilio|Resend|Svix|Stripe)|verifyOtp|verify_otp|verifyOTP|signedToken|verifySigned|hmac[-_]?sha[-_]?256|HMAC-SHA256/i;
+
 export const GET_SESSION_ONLY = /getSession\s*\(/;
 
 export const CODE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs|sql)$/i;
 
 export const STRIPE_SIGNATURE =
-  /constructEvent(?:Async)?\s*\(/;
+  /constructEvent(?:Async)?\s*\(|verifyStripeSignature\s*\(/;
+
+export const STRIPE_SIG_CUSTOM =
+  /stripe-signature/i;
+
+export const STRIPE_HMAC =
+  /HMAC-SHA256|hmac[-_]?sha[-_]?256|crypto\.subtle\.verify|createHmac\s*\(/i;
+
+export const RESEND_SVIX =
+  /resendWebhook|svix-signature|svix\.verify|new\s+Webhook\s*\(|resend.*webhook/i;
+
+export const STRIPE_IDEMPOTENCY =
+  /stripe_events|stripe_webhook_events|event\.id|event_id|idempoten|processed_events|already processed|duplicate delivery|onConflict.*event|claimStripeEvent|\bduplicate\b/i;
 
 export const RAW_BODY =
   /\.text\s*\(\s*\)|rawBody|getRawBody|buffer\s*\(\s*req|req\.body\b/;

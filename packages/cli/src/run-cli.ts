@@ -7,6 +7,7 @@ import { formatCheckList, loadChecks } from "./checks/loader.js";
 import { colorEnabled, isWritableTty } from "./color.js";
 import { runScan } from "./engine.js";
 import { exitCodeFor } from "./exit-code.js";
+import { gitignoreIgnoresOndelan } from "./ignore.js";
 import { generateOwnershipToken, parseHttpUrl, proveOwnershipInstructions } from "./ownership.js";
 import { initAgentFiles } from "./init-agent.js";
 import { helpText, parseArgs, type CliOptions, type OutputFormat } from "./parse-args.js";
@@ -32,6 +33,7 @@ const HUMAN_FORMATS = new Set<OutputFormat>(["terminal", "text"]);
 /** Skip default report files when piping json/sarif unless the user asked for a path. */
 export function skipDefaultWrites(opts: CliOptions, stdout: NodeJS.WritableStream): boolean {
   if (opts.noWrite) return false;
+  if (opts.jsonExplicit) return false;
   if (!PIPE_SKIP_FORMATS.has(opts.format)) return false;
   if (isWritableTty(stdout)) return false;
   if (opts.outExplicit || opts.htmlFile || opts.mdFile) return false;
@@ -56,7 +58,10 @@ function writeScanFooter(
     } else {
       io.stderr.write(`\nWrote:\n${filesWritten.map((f) => `  ${f}`).join("\n")}\n`);
     }
-    if (filesWritten.some((f) => f.replace(/\\/g, "/").includes("/.ondelan/"))) {
+    if (
+      filesWritten.some((f) => f.replace(/\\/g, "/").includes("/.ondelan/")) &&
+      !gitignoreIgnoresOndelan(resolve(opts.path))
+    ) {
       io.stderr.write(
         "Add .ondelan/ to .gitignore to keep reports out of git. The scanner does not edit .gitignore.\n",
       );
@@ -145,7 +150,7 @@ export async function runCli(argv: string[], io: CliIo = process): Promise<numbe
     return 0;
   }
 
-  printBanner(io.stderr);
+  if (!opts.quiet) printBanner(io.stderr);
   const env = io.env ?? process.env;
   const skippedForPipe = skipDefaultWrites(opts, io.stdout);
   const scanOpts = skippedForPipe ? { ...opts, noWrite: true } : opts;
@@ -161,10 +166,19 @@ export async function runCli(argv: string[], io: CliIo = process): Promise<numbe
   });
   try {
     const result = await runScan(scanOpts, { progress, color });
-    io.stdout.write(result.stdout.endsWith("\n") ? result.stdout : `${result.stdout}\n`);
-    writeScanFooter(io, opts, result.filesWritten, result.fixBranch, skippedForPipe);
+    // Clear the TTY bar before any report / "Report saved" line.
+    progress.finish();
+    const silentEmpty =
+      opts.quiet && HUMAN_FORMATS.has(opts.format) && result.report.summary.total === 0;
+    if (!silentEmpty) {
+      io.stdout.write(result.stdout.endsWith("\n") ? result.stdout : `${result.stdout}\n`);
+    }
+    if (!opts.quiet) {
+      writeScanFooter(io, opts, result.filesWritten, result.fixBranch, skippedForPipe);
+    }
     return exitCodeFor(result.report, opts.failOn);
   } catch (err) {
+    progress.finish();
     io.stderr.write(`${fail(err)}\n`);
     const code = err && typeof err === "object" && "exitCode" in err ? Number((err as { exitCode: number }).exitCode) : 2;
     return Number.isFinite(code) && code > 0 ? code : 2;

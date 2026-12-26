@@ -62,6 +62,9 @@ describe("--fix local branch", () => {
     );
     expect(readFileSync(join(dir, "ondelan-scan-patches/rls-hardening.sql"), "utf8")).toMatch(/public\.profiles/);
     expect(readFileSync(join(dir, "ondelan-scan-patches/rls-hardening.sql"), "utf8")).not.toMatch(/public\.projects/);
+    expect(readFileSync(join(dir, "ondelan-scan-patches/rls-hardening.sql"), "utf8")).toMatch(
+      /ENABLE ROW LEVEL SECURITY/,
+    );
     expect(readFileSync(join(dir, "ondelan-scan-patches/rls-hardening.rollback.sql"), "utf8")).toMatch(
       /DROP POLICY/,
     );

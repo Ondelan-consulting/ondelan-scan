@@ -319,11 +319,11 @@ export async function runScan(
   }
   notChecked.push({
     checkId: "slopsquat-packages:recency",
-    reason: "Does not flag packages only because they were published recently. That needs registry metadata (paid feed / review).",
+    reason: "Does not flag packages only because they were published recently. That needs registry metadata outside this scanner.",
   });
   notChecked.push({
     checkId: "s2-inverted-auth-rpc",
-    reason: "Static S2 flags authenticated policies with no auth.uid(). Negated/inverted RPC guards and two-account tests are a paid review.",
+    reason: "Static S2 flags authenticated policies with no auth.uid(). Negated/inverted RPC guards and two-account tests are outside static scanner scope.",
   });
 
   if (opts.db) {
@@ -335,14 +335,17 @@ export async function runScan(
     await execute();
   }
 
-  progress?.update({ phase: "finishing" });
-
   const rlsIds = new Set(["supabase-migration-rls", "supabase-policy-too-broad", "live-db-rls"]);
   const rlsFindings = findings.filter((f) => rlsIds.has(f.checkId));
   if (rlsFindings.length) {
     patches = patches.filter((p) => !p.relativePath.includes("rls-hardening"));
     patches.push(...rlsHardeningFix(rlsFindings, files));
   }
+  const uniquePatches = new Map<string, (typeof patches)[number]>();
+  for (const p of patches) {
+    if (!uniquePatches.has(p.relativePath)) uniquePatches.set(p.relativePath, p);
+  }
+  patches = [...uniquePatches.values()];
 
   const report: ScanReport = {
     generatedAt: new Date().toISOString(),
@@ -401,7 +404,7 @@ export async function runScan(
 
   for (const r of reporters) {
     const color = r.id === "terminal" && extras.color === true;
-    const body = redactText(r.render(redactDeep(report), { color }));
+    const body = redactText(r.render(redactDeep(report), { color, verbose: opts.verbose }));
     rendered.set(r.id, body);
     if (r.id === "terminal") {
       terminal = patchDump ? `${body}\n${patchDump}` : body;

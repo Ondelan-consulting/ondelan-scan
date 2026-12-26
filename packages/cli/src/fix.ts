@@ -61,7 +61,7 @@ export function applyFixesLocalBranch(
       "",
       "These files were written by `ondelan-scan --fix-commit` on a **local** git branch.",
       "They are **suggested, unreviewed** templates. They are not applied to your database.",
-      "They were not pushed. A human-signed fix branch is a paid review.",
+      "They were not pushed. A human-signed fix branch is outside this scanner.",
       "Review, adapt table names, then apply via your usual migration flow.",
       "",
     ].join("\n"),

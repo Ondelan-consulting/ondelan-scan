@@ -1,8 +1,11 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
+import type { IndexedFile } from "../../walk.js";
 import { evidence } from "../../walk.js";
-import { AUTH_CHECK, LLM_CALL, LLM_IMPORT, has } from "../_shared/text.js";
+import { contentWithOneImportLevel } from "../_shared/imports.js";
+import { isNonProductionPath } from "../_shared/skip-paths.js";
+import { AUTH_CHECK, LLM_CALL, LLM_IMPORT, NON_JWT_AUTH, has, hasHttpHandler } from "../_shared/text.js";
 import { finding, type Check, type Finding } from "../types.js";
 
 function parseDisabledJwt(toml: string): string[] {
@@ -14,6 +17,22 @@ function parseDisabledJwt(toml: string): string[] {
     if (/verify_jwt\s*=\s*false/i.test(body)) names.push(m[1]!);
   }
   return names;
+}
+
+function functionEntry(files: IndexedFile[], name: string): IndexedFile | undefined {
+  const prefix = `supabase/functions/${name}/`;
+  return files.find((f) => {
+    const rel = f.relPath.replace(/\\/g, "/");
+    if (isNonProductionPath(rel)) return false;
+    if (!rel.startsWith(prefix) && !rel.includes(`/${prefix}`)) return false;
+    return /\/index\.(ts|tsx|js|jsx|mjs)$/i.test(rel);
+  });
+}
+
+function handlerHasAltAuth(file: IndexedFile | undefined, files: IndexedFile[]): boolean {
+  if (!file) return false;
+  const combined = contentWithOneImportLevel(file, files);
+  return has(combined, AUTH_CHECK) || has(combined, NON_JWT_AUTH);
 }
 
 const check: Check = {
@@ -38,12 +57,18 @@ const check: Check = {
     const disabled = new Set(toml ? parseDisabledJwt(toml.content) : []);
     if (toml) {
       for (const name of disabled) {
-        const idx = toml.content.search(new RegExp(`\\[functions\\.${name}\\]`));
+        const entry = functionEntry(ctx.files, name);
+        if (handlerHasAltAuth(entry, ctx.files)) continue;
+        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const headerIdx = toml.content.search(new RegExp(`\\[functions\\.${escaped}\\]`));
+        const sliceStart = headerIdx >= 0 ? headerIdx : 0;
+        const jwtRel = toml.content.slice(sliceStart).search(/verify_jwt\s*=\s*false/i);
+        const idx = jwtRel >= 0 ? sliceStart + jwtRel : sliceStart;
         findings.push(
           finding(check.meta, {
             ruleId: "verify-jwt-false",
             title: `Edge Function ${name} has verify_jwt = false`,
-            evidence: evidence(toml, idx >= 0 ? idx : 0),
+            evidence: evidence(toml, idx),
             message: `${name} is callable without a user JWT at the gateway. The function must authenticate itself.`,
             fix: "Set verify_jwt = true, or keep it false only for webhooks that verify a provider signature. Suggested, unreviewed.",
           }),
@@ -53,12 +78,17 @@ const check: Check = {
 
     for (const file of ctx.files) {
       const rel = file.relPath.replace(/\\/g, "/");
+      if (isNonProductionPath(rel)) continue;
       const fn = /supabase\/functions\/([^/]+)\//.exec(rel);
       if (!fn) continue;
       const name = fn[1]!;
-      const usesService = /SERVICE_ROLE|service_role|sb_secret_/.test(file.content);
+      if (name === "_shared" || /\/_shared\//i.test(rel)) continue;
+      if (!hasHttpHandler(file.content)) continue;
+      const combined = contentWithOneImportLevel(file, ctx.files);
+      const usesService = /SERVICE_ROLE|service_role|sb_secret_/.test(combined);
       const open = disabled.has(name) || /verify_jwt\s*=\s*false/i.test(file.content);
-      if (usesService && (open || !has(file.content, AUTH_CHECK))) {
+      const authed = has(combined, AUTH_CHECK) || has(combined, NON_JWT_AUTH);
+      if (usesService && !authed) {
         findings.push(
           finding(check.meta, {
             ruleId: "open-service-role-fn",
@@ -69,7 +99,7 @@ const check: Check = {
           }),
         );
       }
-      if (open && (has(file.content, LLM_CALL) || has(file.content, LLM_IMPORT))) {
+      if (open && !authed && (has(combined, LLM_CALL) || has(combined, LLM_IMPORT))) {
         findings.push(
           finding(check.meta, {
             ruleId: "open-llm-fn",

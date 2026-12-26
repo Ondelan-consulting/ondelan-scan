@@ -1,6 +1,8 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
+import { stripAnsi } from "./color.js";
+
 /** Unified secret-material patterns. Identifiers (SERVICE_ROLE, env names) are not secrets. */
 
 export interface SecretHit {
@@ -101,9 +103,49 @@ export function isSupabaseSecretKey(value: string): boolean {
   return false;
 }
 
-/** Cheap reject: most source files contain none of these prefixes. */
+/**
+ * Cheap reject: most source files contain none of these prefixes.
+ * Must include hyphenated LLM prefixes (`sk-proj-`, `sk-ant-`, legacy `sk-`)
+ * as well as underscore Stripe prefixes (`sk_live_`). `sk_` alone misses
+ * OpenAI/Anthropic keys, so a file with only those never reached SECRET_SPECS.
+ */
 const SECRET_PREFIX =
-  /sk_|rk_|whsec_|gsk_|sb_secret_|sbp_|ghp_|github_pat_|AKIA|xox[bpas]-|AIza|postgres(?:ql)?:\/\/|mysql:\/\/|mongodb(?:\+srv)?:\/\/|eyJ/;
+  /sk_|sk-|rk_|whsec_|gsk_|sb_secret_|sbp_|ghp_|github_pat_|AKIA|xox[bpas]-|AIza|postgres(?:ql)?:\/\/|mysql:\/\/|mongodb(?:\+srv)?:\/\/|eyJ/;
+
+const LOOPBACK_HOST =
+  /127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\blocalhost\b|\b0\.0\.0\.0\b|\[::1\]|(?:^|[^:0-9a-fA-F])::1(?:[^:0-9a-fA-F]|$)/i;
+
+/**
+ * Local / loopback Postgres URLs used in tests and local Supabase.
+ * Matches a full URL and git-grep / naive `split(":")` fragments that lost
+ * `postgres:` (e.g. `//postgres:postgres@127.0.0.1:54322/postgres`).
+ */
+export function isLocalDevUrl(value: string): boolean {
+  if (!value) return false;
+  const s = stripAnsi(value);
+  if (!LOOPBACK_HOST.test(s)) return false;
+  return /postgres(?:ql)?/i.test(s);
+}
+
+/** Obvious placeholders and local-dev URLs are not secrets. */
+export function isPlaceholderSecret(value: string): boolean {
+  const v = value.trim();
+  if (!v) return true;
+  if (isLocalDevUrl(v)) return true;
+  if (/^postgres(?:ql)?:\/\//i.test(v)) {
+    if (/^postgres(?:ql)?:\/\/postgres:postgres@/i.test(v)) return true;
+  }
+  const payload = v.includes("://") ? (v.split("://")[1]?.split("@")[0] ?? v) : v;
+  const material = payload.replace(
+    /^(?:sk_(?:live|test)_|rk_(?:live|test)_|whsec_|sk-ant-|sk-proj-|gsk_|sb_secret_|sbp_|ghp_|github_pat_|xox[bpas]-)/i,
+    "",
+  );
+  if (/^x+$/i.test(material) || /^x{4,}/i.test(material)) return true;
+  if (/example|changeme|placeholder|your_/i.test(material)) return true;
+  if (/\bxxxx\b/i.test(material)) return true;
+  if (/^<[^>]+>$/.test(v) || /<your[^>]*>/i.test(v)) return true;
+  return false;
+}
 
 export function matchSecrets(content: string): SecretHit[] {
   if (!SECRET_PREFIX.test(content)) return [];
@@ -124,6 +166,7 @@ export function matchSecrets(content: string): SecretHit[] {
       if (spec.id === "supabase-publishable-secret" && /^sb_publishable_/.test(value)) {
         continue;
       }
+      if (isPlaceholderSecret(value)) continue;
       hits.push({ id: spec.id, title: spec.title, value, index: m.index });
     }
   }

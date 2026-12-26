@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { finding, type Check, type Finding } from "../types.js";
+import { evidence } from "../../walk.js";
 import { net } from "../../net.js";
 
 /** Popular packages vibe-coded apps actually depend on. Offline baseline for typosquat. */
@@ -162,11 +163,13 @@ const check: Check = {
           if (!tooClose(lower, p)) continue;
           const d = levenshtein(lower, p.toLowerCase());
           if (d > 0) {
+            const needle = `"${name}"`;
+            const idx = file.content.indexOf(needle);
             findings.push(
               finding(check.meta, {
                 ruleId: "edit-distance",
                 title: `Package ${name} is close to popular ${p}`,
-                evidence: `${file.relPath} dependency ${name}`,
+                evidence: evidence(file, idx >= 0 ? idx : 0),
                 message: `Edit distance ${d} from ${p}. This is the slopsquat/hallucinated-package pattern from LLM-generated apps.`,
                 fix: `Confirm ${name} is the package you meant. Prefer ${p} if this was a typo. Suggested, unreviewed.`,
               }),
@@ -183,11 +186,13 @@ const check: Check = {
               headers: { accept: "application/json", "user-agent": "ondelan-scan/0.1 (read-only)" },
             });
             if (res.status === 404) {
+              const needle = `"${name}"`;
+              const idx = file.content.indexOf(needle);
               findings.push(
                 finding(check.meta, {
                   ruleId: "not-on-registry",
                   title: `Package ${name} is not on the npm registry`,
-                  evidence: `${file.relPath} dependency ${name}`,
+                  evidence: evidence(file, idx >= 0 ? idx : 0),
                   message: "The name is not registered. Installing it later could let a squatter take it (USENIX 2025).",
                   fix: `Remove ${name} or replace it with a real package. Suggested, unreviewed.`,
                 }),

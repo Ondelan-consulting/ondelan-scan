@@ -3,7 +3,8 @@
 
 import { ansi, formatDuration } from "../color.js";
 import { ctaMarkdown } from "../cta.js";
-import type { Severity } from "../checks/types.js";
+import { OUT_OF_SCOPE_HEADING } from "../paid.js";
+import type { Finding, Severity } from "../checks/types.js";
 import type { RenderOptions, Reporter, ScanReport } from "./types.js";
 import { truncatedNotes } from "./types.js";
 
@@ -21,6 +22,36 @@ const RULE = "─".repeat(56);
 
 export interface TerminalRenderOptions extends RenderOptions {
   color?: boolean;
+  verbose?: boolean;
+}
+
+const GROUP_PREVIEW = 5;
+
+function ruleKey(f: Finding): string {
+  return f.ruleId ? `${f.checkId} / ${f.ruleId}` : f.checkId;
+}
+
+function severityRank(s: Severity): number {
+  return ORDER.indexOf(s);
+}
+
+function groupedRules(findings: Finding[]): { key: string; severity: Severity; items: Finding[] }[] {
+  const map = new Map<string, Finding[]>();
+  for (const f of findings) {
+    const key = ruleKey(f);
+    const arr = map.get(key);
+    if (arr) arr.push(f);
+    else map.set(key, [f]);
+  }
+  return [...map.entries()]
+    .map(([key, items]) => {
+      const severity = items.reduce(
+        (worst, f) => (severityRank(f.severity) < severityRank(worst) ? f.severity : worst),
+        items[0]!.severity,
+      );
+      return { key, severity, items };
+    })
+    .sort((a, b) => severityRank(a.severity) - severityRank(b.severity) || a.key.localeCompare(b.key));
 }
 
 function badge(color: boolean, sev: Severity, text?: string): string {
@@ -70,8 +101,21 @@ function headerBox(report: ScanReport, color: boolean): string[] {
   return lines;
 }
 
+function renderFinding(lines: string[], f: Finding, color: boolean, first: boolean): void {
+  if (!first) {
+    lines.push(ansi(color, "2", `  ${"·".repeat(48)}`));
+  }
+  const id = f.ruleId ? `${f.checkId} / ${f.ruleId}` : f.checkId;
+  lines.push(`  ${badge(color, f.severity)}  ${ansi(color, "1", `[${id}]`)} ${f.title}`);
+  lines.push(`    ${ansi(color, "1;4", f.evidence)}`);
+  lines.push(`    Why it matters: ${f.message}`);
+  lines.push(`      Fix: ${f.fix}`);
+  lines.push("");
+}
+
 export function renderTerminal(report: ScanReport, opts: TerminalRenderOptions = {}): string {
   const color = opts.color === true;
+  const verbose = opts.verbose === true;
   const lines: string[] = [];
   lines.push(...headerBox(report, color));
   lines.push(`Checked: ${report.checked.length}  Not checked: ${report.notChecked.length}`);
@@ -89,20 +133,38 @@ export function renderTerminal(report: ScanReport, opts: TerminalRenderOptions =
   if (report.findings.length === 0) {
     lines.push(ansi(color, "32", "No issues found by these checks."));
     lines.push("This is not a statement that the app is secure.");
-  } else {
+  } else if (verbose) {
     let first = true;
     for (const sev of ORDER) {
       const group = report.findings.filter((f) => f.severity === sev);
       for (const f of group) {
-        if (!first) {
-          lines.push(ansi(color, "2", `  ${"·".repeat(48)}`));
-        }
+        renderFinding(lines, f, color, first);
         first = false;
-        const id = f.ruleId ? `${f.checkId} / ${f.ruleId}` : f.checkId;
-        lines.push(`  ${badge(color, sev)}  ${ansi(color, "1", `[${id}]`)} ${f.title}`);
-        lines.push(`    ${ansi(color, "1;4", f.evidence)}`);
-        lines.push(`    Why it matters: ${f.message}`);
-        lines.push(`      Fix: ${f.fix}`);
+      }
+    }
+  } else {
+    let first = true;
+    for (const g of groupedRules(report.findings)) {
+      const preview = g.items.slice(0, GROUP_PREVIEW);
+      const hidden = g.items.length - preview.length;
+      if (g.items.length > 1) {
+        if (!first) lines.push(ansi(color, "2", `  ${"·".repeat(48)}`));
+        first = false;
+        lines.push(
+          `  ${badge(color, g.severity)}  ${ansi(color, "1", `[${g.key}]`)} ${g.items.length} finding${g.items.length === 1 ? "" : "s"}`,
+        );
+        lines.push("");
+        for (const f of preview) {
+          renderFinding(lines, f, color, true);
+        }
+      } else {
+        renderFinding(lines, preview[0]!, color, first);
+        first = false;
+      }
+      if (hidden > 0) {
+        lines.push(
+          `    ... and ${hidden} more (see .ondelan/ondelan-scan-report.md or pass --verbose)`,
+        );
         lines.push("");
       }
     }
@@ -126,7 +188,7 @@ export function renderTerminal(report: ScanReport, opts: TerminalRenderOptions =
     lines.push("");
   }
 
-  lines.push("Not checked / available in the paid review:");
+  lines.push(`${OUT_OF_SCOPE_HEADING}:`);
   for (const p of report.paidReview) {
     lines.push(`  - ${p.title}`);
   }
@@ -147,6 +209,6 @@ export function renderTerminal(report: ScanReport, opts: TerminalRenderOptions =
 export const terminalReporter: Reporter = {
   id: "terminal",
   render(report: ScanReport, options?: RenderOptions): string {
-    return renderTerminal(report, { color: options?.color === true });
+    return renderTerminal(report, { color: options?.color === true, verbose: options?.verbose === true });
   },
 };

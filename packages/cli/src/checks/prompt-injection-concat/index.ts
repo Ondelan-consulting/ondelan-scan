@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { evidence } from "../../walk.js";
+import { isNonProductionPath } from "../_shared/skip-paths.js";
 import { LLM_CALL, LLM_IMPORT, has } from "../_shared/text.js";
 import { finding, type Check, type Finding } from "../types.js";
 
@@ -31,6 +32,11 @@ const check: Check = {
     const findings: Finding[] = [];
     for (const file of ctx.files) {
       if (file.kind === "bundle" || file.kind === "migration") continue;
+      const rel = file.relPath.replace(/\\/g, "/");
+      if (isNonProductionPath(rel)) continue;
+      if (/\bexpect\s*\(/.test(file.content) && /\.toEqual\s*\(/.test(file.content) && !has(file.content, LLM_CALL)) {
+        continue;
+      }
       const llmish = has(file.content, LLM_CALL) || has(file.content, LLM_IMPORT) || has(file.content, /systemPrompt|role:\s*['"]system['"]/i);
       if (!llmish) continue;
       if (!has(file.content, USER_INPUT)) continue;

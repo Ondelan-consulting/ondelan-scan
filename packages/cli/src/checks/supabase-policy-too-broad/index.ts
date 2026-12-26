@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { rlsHardeningFix } from "../../fix/templates.js";
-import { parsePolicies } from "../_shared/sql.js";
+import { isDenyPolicy, parsePolicies } from "../_shared/sql.js";
+import { isNonProductionPath } from "../_shared/skip-paths.js";
 import { finding, type Check, type Finding } from "../types.js";
 
 const check: Check = {
@@ -29,12 +30,16 @@ const check: Check = {
   async detect(ctx) {
     const findings: Finding[] = [];
     for (const p of parsePolicies(ctx.files)) {
+      const evidenceFile = p.evidence.split(":")[0] ?? "";
+      if (isNonProductionPath(evidenceFile)) continue;
+      if (isDenyPolicy(p)) continue;
       const roles = p.roles.toLowerCase();
       const openUsing = p.usingTrue || (!!p.using && /^\s*\(?\s*true\s*\)?\s*$/i.test(p.using));
       const openCheck = p.checkTrue || (!!p.withCheck && /^\s*\(?\s*true\s*\)?\s*$/i.test(p.withCheck));
       const anonOrPublic = p.roleList.some((r) => r === "anon" || r === "public") || /\banon\b|\bpublic\b/.test(roles);
       const authenticated = p.roleList.some((r) => r === "authenticated") || /\bauthenticated\b/.test(roles);
-      const authNoUid = authenticated && !p.hasAuthUid && !/auth\.uid\s*\(/.test(`${p.using} ${p.withCheck}`);
+      const ownership = p.hasOwnershipCheck || p.hasAuthUid || /auth\.uid\s*\(/.test(`${p.using} ${p.withCheck}`);
+      const authNoUid = authenticated && !ownership;
 
       if (openUsing || openCheck) {
         findings.push(
@@ -43,7 +48,7 @@ const check: Check = {
             title: `Policy ${p.name} on ${p.schema}.${p.table} is always true`,
             evidence: p.evidence,
             message: `Policy "${p.name}" on ${p.schema}.${p.table} (roles: ${p.roles}) uses ${openUsing ? "USING (true)" : ""}${openUsing && openCheck ? " and " : ""}${openCheck ? "WITH CHECK (true)" : ""}. RLS is enabled but too broad: the anon key can still read or write every row.`,
-            fix: "Replace true with a predicate tied to (SELECT auth.uid()) or a tenant membership helper (SECURITY DEFINER SET search_path = public, pg_temp).",
+            fix: "Replace true with a predicate tied to (SELECT auth.uid()) or a tenant membership helper (SECURITY DEFINER SET search_path = '').",
           }),
         );
         continue;
@@ -56,7 +61,7 @@ const check: Check = {
             severity: "high",
             title: `Policy ${p.name} on ${p.schema}.${p.table} is for authenticated but has no auth.uid() predicate`,
             evidence: p.evidence,
-            message: `S2: policy "${p.name}" applies to authenticated without an ownership check. That is the inverted/too-broad guard class (The Register, Feb 2026). Cross-user tests are a paid review.`,
+            message: `S2: policy "${p.name}" applies to authenticated without an ownership check. That is the inverted/too-broad guard class (The Register, Feb 2026). Cross-user tests are outside static scanner scope.`,
             fix: "Add USING (user_id = (SELECT auth.uid())). Suggested, unreviewed.",
           }),
         );
