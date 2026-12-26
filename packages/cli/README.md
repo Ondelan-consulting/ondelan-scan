@@ -36,7 +36,7 @@ npx ondelan-scan --list-checks
 
 A quiet report means: **no issues found by these checks**. It does not mean the app is secure.
 
-YAML rules live in the repo `skills/` folder. Agent Skills (Cursor/Claude) are in `.cursor/skills` and `.claude/skills`.
+YAML rules and Agent Skills live in the repo `skills/` folder. `skills/<slug>/SKILL.md` is canonical; `init --agent cursor|claude` writes the same files to `.cursor/skills` and `.claude/skills`.
 
 ## Install
 

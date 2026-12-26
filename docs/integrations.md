@@ -18,7 +18,7 @@ node packages/mcp/dist/index.js
 
 After npm publish, `npx ondelan-scan-mcp` is the install. Until then, every client snippet below: from source, use `node packages/mcp/dist/index.js` in place of `npx -y ondelan-scan-mcp`.
 
-Project-level files (never overwrite existing files): `npx ondelan-scan init --agent <cursor|claude|copilot|codex|gemini|all>`. `--dry-run` prints paths only.
+Project-level files (never overwrite existing files): `npx ondelan-scan init --agent <cursor|claude|copilot|codex|gemini|all>`. `cursor`, `claude`, and `all` also install the canonical `SKILL.md` library (same bodies under `.cursor/skills` and `.claude/skills`). `--dry-run` prints paths only.
 
 Paste-ready prompt for any chat AI (no MCP required): `npx ondelan-scan --format prompt --no-write`.
 

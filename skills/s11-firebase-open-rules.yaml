@@ -6,8 +6,8 @@ category: firebase
 mode: static
 source_title: "Firebase misconfiguration, 125M+ records"
 source_url: "https://authnull.com/resources/blog/firebase-misconfiguration-125-million-records"
-description: "Parses firestore.rules / storage.rules for allow read, write if true or timed test mode."
-fix: "Require request.auth != null and resource ownership. Remove if request.time < debug windows before launch."
+description: "Parses firestore.rules / storage.rules for allow if true, timed test mode, or write gated only on request.auth != null."
+fix: "Require request.auth != null and resource ownership (uid == resource.data.uid). Remove if request.time < debug windows before launch."
 not_checked: "Live Firebase project rules that are not in this repo."
 patterns:
   - glob: "**/*.{rules,json}"
@@ -18,3 +18,7 @@ patterns:
     regex: "request\\.time\\s*<"
     flags: "g"
     message: "Firebase test-mode window (request.time < ...) is still present."
+  - glob: "**/*.rules"
+    regex: "allow\\s+(?:(?:read|write|create|update|delete)\\s*,\\s*)*(?:write|create|update|delete)\\s*:\\s*if\\s+request\\.auth\\s*!=\\s*null\\s*;"
+    flags: "gi"
+    message: "Firebase write is allowed for any signed-in user with no ownership check."

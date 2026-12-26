@@ -50,19 +50,22 @@ describe("init --agent", () => {
     expect(allPaths).toContain(".codex/config.toml");
     expect(allPaths).toContain("GEMINI.md");
     expect(allPaths).toContain(".gemini/settings.json");
+    expect(allPaths.some((p) => p.startsWith(".cursor/skills/") && p.endsWith("/SKILL.md"))).toBe(true);
+    expect(allPaths.some((p) => p.startsWith(".claude/skills/") && p.endsWith("/SKILL.md"))).toBe(true);
     expect(new Set(allPaths).size).toBe(allPaths.length);
   });
 
   it("writes missing files and never overwrites", () => {
     const root = tmp();
+    const expected = filesForAgent("cursor");
     const first = initAgentFiles({ root, agent: "cursor", dryRun: false });
-    expect(first.written.length).toBe(3);
+    expect(first.written.length).toBe(expected.length);
     expect(first.skipped.length).toBe(0);
     for (const p of first.written) expect(existsSync(p)).toBe(true);
     writeFileSync(join(root, "AGENTS.md"), "# keep me\n", "utf8");
     const second = initAgentFiles({ root, agent: "cursor", dryRun: false });
     expect(second.written.length).toBe(0);
-    expect(second.skipped.length).toBe(3);
+    expect(second.skipped.length).toBe(expected.length);
     expect(readFileSync(join(root, "AGENTS.md"), "utf8")).toBe("# keep me\n");
   });
 

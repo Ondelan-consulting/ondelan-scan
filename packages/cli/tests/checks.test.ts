@@ -29,11 +29,16 @@ const STATIC_IDS = [
   "platform-advisory",
   "destructive-prod",
   "s8-user-metadata-roles",
+  "s10-storage-public",
   "s11-firebase-open-rules",
   "s16-agent-autorun",
   "s17-malicious-skill-text",
   "s7-client-supplied-id",
   "skill-binaries",
+  "nextjs-server-action-auth",
+  "ssrf-user-fetch",
+  "jwt-unverified",
+  "sensitive-route-rate-limit",
 ] as const;
 
 describe("check loader", () => {

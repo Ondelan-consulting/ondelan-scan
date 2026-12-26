@@ -1,0 +1,76 @@
+# Publish ondelan-scan-mcp to npm with provenance.
+# Jean: enable npm trusted publishing for this GitHub repo + workflow
+# (https://docs.npmjs.com/trusted-publishers) and 2FA on the npm account.
+# Do not store an npm token. This workflow does not run until you push a mcp-v* tag.
+#
+# Trusted Publisher fields on https://www.npmjs.com/package/ondelan-scan-mcp/access :
+#   Organization: Ondelan-consulting
+#   Repository:   ondelan-scan
+#   Workflow:     release-mcp.yml
+#   Environment:  (leave empty)
+
+name: Release MCP
+
+on:
+  push:
+    tags:
+      - "mcp-v*"
+
+permissions: {}
+
+jobs:
+  publish:
+    name: npm publish --provenance
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Audit
+        run: npm audit --audit-level=moderate
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Tag matches package version
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME#mcp-v}"
+          PKG="$(node -p "require('./packages/mcp/package.json').version")"
+          if [ "$TAG" != "$PKG" ]; then
+            echo "git tag $GITHUB_REF_NAME does not match packages/mcp version $PKG" >&2
+            exit 1
+          fi
+
+      - name: Test
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      - name: Gitleaks
+        run: bash .github/scripts/install-gitleaks.sh
+
+      - name: Publish ondelan-scan-mcp with provenance
+        run: npm publish --workspace=ondelan-scan-mcp --access public --provenance
+        env:
+          NPM_CONFIG_PROVENANCE: true

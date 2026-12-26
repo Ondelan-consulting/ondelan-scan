@@ -113,7 +113,25 @@ Optional: add `/scan/` to the ondelan.com sitemap later. Not required for v0.1.
 
 `firebase.json` still describes Hosting for a future Cloud Functions project. Do **not** deploy Hosting now. When you need callable functions, create the Firebase project then; keep the brochure on ondelan.com.
 
-MCP package `ondelan-scan-mcp` is a second npm name (workspace `packages/mcp`). Enable trusted publishing for it the same way when you are ready. Catalog submits (MCP Registry, Smithery, Cursor Directory, Docker MCP Catalog, awesome-mcp-servers, Claude Code marketplace) are prepared under `distribution/` and listed in `distribution/README.md`. **Do not submit them from an agent.**
+MCP package `ondelan-scan-mcp` is a second npm name (workspace `packages/mcp`). Catalog submits (MCP Registry, Smithery, Cursor Directory, Docker MCP Catalog, awesome-mcp-servers, Claude Code marketplace) are prepared under `distribution/` and listed in `distribution/README.md`. **Do not submit them from an agent.**
+
+**Trusted Publisher** for `ondelan-scan-mcp` on https://www.npmjs.com/package/ondelan-scan-mcp/access :
+
+- GitHub Organization: `Ondelan-consulting`
+- Repository: `ondelan-scan`
+- Workflow filename: `release-mcp.yml`
+- Environment: leave empty
+
+Then publish with one tag (do not `npm publish` from a laptop once trusted publishing is on):
+
+```bash
+git checkout main
+git pull
+git tag mcp-v0.2.2
+git push origin mcp-v0.2.2
+```
+
+`.github/workflows/release-mcp.yml` runs `npm publish --workspace=ondelan-scan-mcp --access public --provenance`. The tag `mcp-vX.Y.Z` must match `packages/mcp/package.json` version `X.Y.Z`. **Do not publish from this agent.** Jean publishes.
 
 ## 7. What this repo will not do for you
 
