@@ -1,6 +1,9 @@
 # reason: check fixtures and unit tests are intentionally vulnerable or assemble fake keys
 packages/cli/tests/**
 
+# reason: MCP tests quote fixture keys to assert redaction
+packages/mcp/tests/**
+
 # reason: compiled CLI output is not a user app bundle
 packages/cli/dist/**
 

@@ -17,8 +17,9 @@ import { runScan } from "../src/engine.js";
 import { matchSecrets } from "../src/secrets.js";
 import { baseOpts, fixture } from "./helpers.js";
 
-const FAKE_OPENAI = `sk-proj-FAKEOPENAI${"x".repeat(64)}`;
-const FAKE_ANT = `sk-ant-api03-FAKEANTHROPIC${"y".repeat(40)}`;
+/** Assembled at runtime so this file is not itself a git-history finding. */
+const FAKE_OPENAI = ["sk", "proj", "FAKEOPENAI" + "x".repeat(64)].join("-");
+const FAKE_ANT = ["sk-ant-api03", "FAKEANTHROPIC" + "y".repeat(40)].join("-");
 
 function tmp(prefix: string): string {
   return mkdtempSync(join(tmpdir(), prefix));
