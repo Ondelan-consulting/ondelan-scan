@@ -264,6 +264,86 @@ GRANT SELECT ON private.internal_notes TO authenticated;
     expect(viewExposureSchemas(files)?.has("public")).toBe(true);
     expect(viewGrantedToJwt("private", "internal_notes", files)).toBe(true);
   });
+
+  it("keeps high when PUBLIC is revoked after a grant to authenticated, and when only INSERT is revoked", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "view-revoke-"));
+    mkdirSync(join(dir, "supabase/migrations"), { recursive: true });
+    writeFileSync(join(dir, "supabase/config.toml"), `[api]\nschemas = ["public"]\n`);
+    writeFileSync(
+      join(dir, "supabase/migrations/001.sql"),
+      `CREATE VIEW private.internal_notes AS SELECT id, body FROM private.notes;
+GRANT SELECT ON private.internal_notes TO authenticated;
+REVOKE ALL ON private.internal_notes FROM PUBLIC;
+REVOKE INSERT ON private.internal_notes FROM authenticated;
+`,
+    );
+    const result = await runScan(baseOpts(dir, { noWrite: true, only: ["supabase-view-security-invoker"] }));
+    const priv = result.report.findings.find((f) => /private\.internal_notes/.test(f.title));
+    expect(priv?.severity).toBe("high");
+  });
+
+  it("does not let REVOKE FROM PUBLIC clear a grant to authenticated", () => {
+    const files: IndexedFile[] = [
+      {
+        absPath: "/tmp/supabase/migrations/001.sql",
+        relPath: "supabase/migrations/001.sql",
+        kind: "migration",
+        content: `GRANT SELECT ON private.internal_notes TO authenticated;
+REVOKE ALL ON private.internal_notes FROM PUBLIC;
+`,
+      },
+    ];
+    expect(viewGrantedToJwt("private", "internal_notes", files)).toBe(true);
+  });
+
+  it("does not let REVOKE INSERT clear SELECT access", () => {
+    const files: IndexedFile[] = [
+      {
+        absPath: "/tmp/supabase/migrations/001.sql",
+        relPath: "supabase/migrations/001.sql",
+        kind: "migration",
+        content: `GRANT SELECT ON private.internal_notes TO authenticated;
+REVOKE INSERT ON private.internal_notes FROM authenticated;
+`,
+      },
+    ];
+    expect(viewGrantedToJwt("private", "internal_notes", files)).toBe(true);
+  });
+
+  it("strips CASCADE and RESTRICT from role lists", () => {
+    const files: IndexedFile[] = [
+      {
+        absPath: "/tmp/supabase/migrations/001.sql",
+        relPath: "supabase/migrations/001.sql",
+        kind: "migration",
+        content: `GRANT SELECT ON private.internal_notes TO authenticated CASCADE;
+REVOKE ALL ON private.other_notes FROM PUBLIC RESTRICT;
+GRANT SELECT ON private.other_notes TO anon;
+`,
+      },
+    ];
+    expect(viewGrantedToJwt("private", "internal_notes", files)).toBe(true);
+    expect(viewGrantedToJwt("private", "other_notes", files)).toBe(true);
+  });
+
+  it("never lowers a public-schema view even when config.toml omits public", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "view-public-"));
+    mkdirSync(join(dir, "supabase/migrations"), { recursive: true });
+    writeFileSync(join(dir, "supabase/config.toml"), `[api]\nschemas = ["graphql_public"]\n`);
+    writeFileSync(
+      join(dir, "supabase/migrations/001.sql"),
+      `CREATE VIEW public.open_emails AS SELECT id, email FROM public.profiles;
+REVOKE ALL ON TABLE public.open_emails FROM PUBLIC, anon, authenticated;
+CREATE VIEW private.internal_notes AS SELECT id, body FROM private.notes;
+REVOKE ALL ON TABLE private.internal_notes FROM PUBLIC, anon, authenticated;
+`,
+    );
+    const result = await runScan(baseOpts(dir, { noWrite: true, only: ["supabase-view-security-invoker"] }));
+    const pub = result.report.findings.find((f) => /public\.open_emails/.test(f.title));
+    const priv = result.report.findings.find((f) => /private\.internal_notes/.test(f.title));
+    expect(pub?.severity).toBe("high");
+    expect(priv?.severity).toBe("low");
+  });
 });
 
 describe("release workflows ignore floating major tags", () => {

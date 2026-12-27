@@ -188,6 +188,8 @@ export function viewExposureSchemas(files: IndexedFile[]): Set<string> | undefin
 export interface JwtViewGrant {
   anon: boolean;
   authenticated: boolean;
+  /** GRANT/REVOKE TO PUBLIC, tracked apart from anon and authenticated. */
+  public: boolean;
 }
 
 export interface JwtViewGrantIndex {
@@ -211,8 +213,10 @@ const SKIP_GRANT_OBJECTS = new Set([
   "foreign",
 ]);
 
-const TABLE_PRIV_RE =
-  /\b(?:ALL(?:\s+PRIVILEGES)?|SELECT|INSERT|UPDATE|DELETE|TRUNCATE|REFERENCES|TRIGGER)\b/i;
+/** View JWT reachability is SELECT. ALL includes SELECT; INSERT-only does not. */
+function privsAffectSelect(privs: string): boolean {
+  return /\bALL(?:\s+PRIVILEGES)?\b/i.test(privs) || /\bSELECT\b/i.test(privs);
+}
 
 const GRANT_ON_RELATION_RE =
   /\b(GRANT|REVOKE)\s+((?:ALL(?:\s+PRIVILEGES)?|[A-Za-z]+)(?:\s*,\s*(?:ALL(?:\s+PRIVILEGES)?|[A-Za-z]+))*)\s+ON\s+(ALL\s+TABLES\s+IN\s+SCHEMA\s+([a-zA-Z_][\w]*)|(?:TABLE\s+|VIEW\s+)?(?:([a-zA-Z_][\w]*)\.)?([a-zA-Z_][\w]*))\s+(TO|FROM)\s+([^;]+)/gi;
@@ -221,32 +225,36 @@ const ALTER_DEFAULT_PRIV_RE =
   /\bALTER\s+DEFAULT\s+PRIVILEGES(?:\s+FOR\s+(?:ROLE|USER)\s+\S+)?\s+IN\s+SCHEMA\s+([a-zA-Z_][\w]*)\s+(GRANT|REVOKE)\s+((?:ALL(?:\s+PRIVILEGES)?|[A-Za-z]+)(?:\s*,\s*(?:ALL(?:\s+PRIVILEGES)?|[A-Za-z]+))*)\s+ON\s+TABLES\s+(TO|FROM)\s+([^;]+)/gi;
 
 function emptyJwtGrant(): JwtViewGrant {
-  return { anon: false, authenticated: false };
+  return { anon: false, authenticated: false, public: false };
 }
 
 function cloneJwtGrant(g: JwtViewGrant): JwtViewGrant {
-  return { anon: g.anon, authenticated: g.authenticated };
+  return { anon: g.anon, authenticated: g.authenticated, public: g.public };
 }
 
 function parseJwtRoleTouch(raw: string): JwtViewGrant | undefined {
   const cleaned = raw
     .replace(/\bWITH\s+GRANT\s+OPTION\b/gi, "")
-    .replace(/\bGRANTED\s+BY\b[\s\S]*/gi, "");
+    .replace(/\bGRANTED\s+BY\b[\s\S]*/gi, "")
+    .replace(/\bCASCADE\b/gi, "")
+    .replace(/\bRESTRICT\b/gi, "");
   const roles = cleaned
     .split(",")
     .map((s) => s.trim().replace(/^["']|["']$/g, "").toLowerCase())
     .filter(Boolean);
   const touch: JwtViewGrant = {
-    anon: roles.includes("public") || roles.includes("anon"),
-    authenticated: roles.includes("public") || roles.includes("authenticated"),
+    anon: roles.includes("anon"),
+    authenticated: roles.includes("authenticated"),
+    public: roles.includes("public"),
   };
-  if (!touch.anon && !touch.authenticated) return undefined;
+  if (!touch.anon && !touch.authenticated && !touch.public) return undefined;
   return touch;
 }
 
 function applyJwtTouch(target: JwtViewGrant, kind: "grant" | "revoke", touch: JwtViewGrant): void {
   if (touch.anon) target.anon = kind === "grant";
   if (touch.authenticated) target.authenticated = kind === "grant";
+  if (touch.public) target.public = kind === "grant";
 }
 
 function sqlFilesForGrants(files: IndexedFile[]): IndexedFile[] {
@@ -277,7 +285,7 @@ export function jwtViewGrantIndex(files: IndexedFile[]): JwtViewGrantIndex {
     while ((m = GRANT_ON_RELATION_RE.exec(sql)) !== null) {
       const kind: "grant" | "revoke" = /^GRANT/i.test(m[1] ?? "") ? "grant" : "revoke";
       const privs = m[2] ?? "";
-      if (!TABLE_PRIV_RE.test(privs)) continue;
+      if (!privsAffectSelect(privs)) continue;
       const touch = parseJwtRoleTouch(m[8] ?? "");
       if (!touch) continue;
       const allSchema = m[4]?.toLowerCase();
@@ -313,7 +321,7 @@ export function jwtViewGrantIndex(files: IndexedFile[]): JwtViewGrantIndex {
     while ((m = ALTER_DEFAULT_PRIV_RE.exec(sql)) !== null) {
       const sch = (m[1] ?? "").toLowerCase();
       const kind: "grant" | "revoke" = /^GRANT/i.test(m[2] ?? "") ? "grant" : "revoke";
-      if (!TABLE_PRIV_RE.test(m[3] ?? "") || !sch) continue;
+      if (!privsAffectSelect(m[3] ?? "") || !sch) continue;
       const touch = parseJwtRoleTouch(m[5] ?? "");
       if (!touch) continue;
       const index = m.index;
@@ -340,7 +348,7 @@ export function viewGrantedToJwt(schema: string, name: string, files: IndexedFil
   const idx = jwtViewGrantIndex(files);
   const sch = schema.toLowerCase();
   const g = idx.objects.get(`${sch}.${name.toLowerCase()}`) ?? idx.schemas.get(sch) ?? emptyJwtGrant();
-  return g.anon || g.authenticated;
+  return g.anon || g.authenticated || g.public;
 }
 
 export function isExposedSchema(schema: string, files: IndexedFile[]): boolean {

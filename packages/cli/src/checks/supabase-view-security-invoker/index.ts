@@ -33,7 +33,8 @@ const check: Check = {
         const name = m[2]!;
         const line = file.content.slice(0, m.index).split("\n").length;
         const jwtGranted = viewGrantedToJwt(schema, name, ctx.files);
-        const lower = exposure != null && !exposure.has(schema) && !jwtGranted;
+        // Supabase grants on `public` by default; never lower that schema.
+        const lower = schema !== "public" && exposure != null && !exposure.has(schema) && !jwtGranted;
         findings.push(
           finding(check.meta, {
             title: `View ${schema}.${name} does not use security_invoker`,
