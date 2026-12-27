@@ -46,7 +46,7 @@ AS $$
 DECLARE
   v_role text;
 BEGIN
-  v_role := (SELECT public.current_user_org_role(p_org));
+  v_role := (SELECT public.get_role(p_org));
   IF v_role NOT IN ('owner', 'admin') THEN
     RAISE EXCEPTION 'forbidden';
   END IF;
@@ -78,3 +78,23 @@ $$;
 
 REVOKE ALL ON FUNCTION public.kick_member(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.kick_member(uuid) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.declare_member(p_org uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_role text := (SELECT public.get_role(p_org));
+BEGIN
+  IF v_role NOT IN ('owner', 'admin') THEN
+    RAISE EXCEPTION 'forbidden';
+  END IF;
+  INSERT INTO public.invites (org_id) VALUES (p_org);
+  RETURN jsonb_build_object('ok', true);
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.declare_member(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.declare_member(uuid) TO authenticated;

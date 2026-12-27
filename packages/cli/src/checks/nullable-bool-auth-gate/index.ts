@@ -4,7 +4,9 @@
 import { finding, type Check, type Finding } from "../types.js";
 import {
   booleanHelperShownNullable,
-  conditionNullGuarded,
+  operandNullGuarded,
+  parseLeadingCall,
+  unwrapSelectCall,
 } from "../_shared/sql-nullability.js";
 import {
   DENY_VOCAB,
@@ -12,6 +14,8 @@ import {
   isBooleanReturn,
   lookupSqlFunctions,
   matchingParen,
+  plpgsqlAssignments,
+  plpgsqlIfBranchEnd,
   plpgsqlThenAt,
   replaySqlFunctions,
   type SqlFunction,
@@ -19,73 +23,91 @@ import {
 
 const SKIP_CALLEE = /^(exists|found|null|coalesce|greatest|least|nullif)$/i;
 
-function assignedNullableBoolVars(body: string, all: Map<string, SqlFunction>): Set<string> {
-  const out = new Set<string>();
-  const asg = /\b([a-zA-Z_][\w]*)\s*:=/gi;
-  let m: RegExpExecArray | null;
-  while ((m = asg.exec(body)) !== null) {
-    const rhs = body.slice(m.index + m[0].length);
-    let depth = 0;
-    let inS = false;
-    let end = rhs.length;
-    for (let i = 0; i < rhs.length; i++) {
-      const c = rhs[i];
-      if (inS) {
-        if (c === "'" && rhs[i + 1] === "'") {
-          i += 1;
-          continue;
-        }
-        if (c === "'") inS = false;
-        continue;
-      }
-      if (c === "'") {
-        inS = true;
-        continue;
-      }
-      if (c === "(") depth += 1;
-      else if (c === ")") depth = Math.max(0, depth - 1);
-      else if (c === ";" && depth === 0) {
-        end = i;
-        break;
-      }
-    }
-    const expr = rhs.slice(0, end);
-    if (/COALESCE\s*\(/i.test(expr)) continue;
-    const call = /(?:[a-zA-Z_][\w]*\.)?[a-zA-Z_][\w]*\s*\(/.exec(expr);
-    if (!call) continue;
-    const name = call[0].replace(/\s*\($/, "");
-    if (SKIP_CALLEE.test(name.split(".").pop() ?? name)) continue;
-    const fns = lookupSqlFunctions(all, name);
-    if (fns.some((fn) => isBooleanReturn(fn) && booleanHelperShownNullable(fn, all))) {
-      out.add(m[1]!.toLowerCase());
-    }
+function directHelperName(expr: string): string | undefined {
+  const t = unwrapSelectCall(expr);
+  const call = parseLeadingCall(t);
+  if (!call || call.rest) return undefined;
+  const base = call.name.split(".").pop() ?? call.name;
+  if (SKIP_CALLEE.test(base)) return undefined;
+  return call.name;
+}
+
+interface BoolAsg {
+  name: string;
+  index: number;
+  nullable: boolean;
+}
+
+function boolAssignments(body: string, all: Map<string, SqlFunction>): BoolAsg[] {
+  const out: BoolAsg[] = [];
+  for (const a of plpgsqlAssignments(body)) {
+    const name = directHelperName(a.rhs);
+    const nullable = name
+      ? lookupSqlFunctions(all, name).some((fn) => isBooleanReturn(fn) && booleanHelperShownNullable(fn, all))
+      : false;
+    out.push({ name: a.name, index: a.index, nullable });
   }
+  const into = /\bSELECT\b([\s\S]{0,400}?)\bINTO\s+([a-zA-Z_][\w]*)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = into.exec(body)) !== null) {
+    const selectList = (m[1] ?? "").trim();
+    const name = directHelperName(`SELECT ${selectList}`);
+    const nullable = name
+      ? lookupSqlFunctions(all, name).some((fn) => isBooleanReturn(fn) && booleanHelperShownNullable(fn, all))
+      : false;
+    out.push({ name: m[2]!.toLowerCase(), index: m.index, nullable });
+  }
+  out.sort((a, b) => a.index - b.index);
   return out;
 }
 
-function calleeAt(condition: string, notIndex: number): { name: string; call: string } | undefined {
-  let i = notIndex + 3;
-  while (i < condition.length && /\s/.test(condition[i]!)) i += 1;
-  while (condition[i] === "(") {
-    i += 1;
-    while (i < condition.length && /\s/.test(condition[i]!)) i += 1;
+function nullableVarsAt(asgs: BoolAsg[], pos: number): Set<string> {
+  const last = new Map<string, boolean>();
+  for (const a of asgs) {
+    if (a.index >= pos) break;
+    last.set(a.name, a.nullable);
   }
+  const out = new Set<string>();
+  for (const [k, v] of last) if (v) out.add(k);
+  return out;
+}
+
+function skipCallPrefix(condition: string, from: number): number {
+  let i = from;
+  while (i < condition.length && /\s/.test(condition[i]!)) i += 1;
+  for (let n = 0; n < 6; n++) {
+    while (i < condition.length && /\s/.test(condition[i]!)) i += 1;
+    if (condition[i] === "(") {
+      i += 1;
+      continue;
+    }
+    if (/^SELECT\b/i.test(condition.slice(i))) {
+      i += 6;
+      continue;
+    }
+    break;
+  }
+  return i;
+}
+
+function calleeAt(condition: string, notIndex: number): { name: string; call: string; at: number } | undefined {
+  const i = skipCallPrefix(condition, notIndex + 3);
   const m = /^(?:[a-zA-Z_][\w]*\.)?[a-zA-Z_][\w]*\s*\(/.exec(condition.slice(i));
   if (!m) return undefined;
   const open = i + m[0].length - 1;
   const close = matchingParen(condition, open);
   if (close < 0) return undefined;
   const name = m[0].replace(/\s*\($/, "");
-  return { name, call: condition.slice(i, close + 1) };
+  return { name, call: condition.slice(i, close + 1), at: notIndex };
 }
 
-function negatedHelperCalls(condition: string): { name: string; call: string }[] {
-  const out: { name: string; call: string }[] = [];
+function negatedHelperCalls(condition: string): { name: string; call: string; at: number }[] {
+  const out: { name: string; call: string; at: number }[] = [];
   const re = /\bNOT\b/gi;
   let m: RegExpExecArray | null;
   while ((m = re.exec(condition)) !== null) {
     const after = condition.slice(m.index + 3);
-    if (/^\s*(?:EXISTS|IN|NULL|TRUE|FALSE|DISTINCT)\b/i.test(after)) continue;
+    if (/^\s*(?:EXISTS|IN|NULL|TRUE|FALSE|DISTINCT|FOUND)\b/i.test(after)) continue;
     const cal = calleeAt(condition, m.index);
     if (!cal) continue;
     const base = cal.name.split(".").pop() ?? cal.name;
@@ -103,7 +125,7 @@ const check: Check = {
     severity: "high",
     category: "rls-leaks",
     description:
-      "IF NOT helper(...) THEN deny, when the boolean helper can return NULL (OR of a nullable comparison, a no-row scalar subquery, or propagation). NOT NULL is unknown, so the deny branch is skipped.",
+      "IF NOT helper(...) THEN deny, when the boolean helper can return NULL (OR of a nullable comparison, IN of a nullable helper, or propagation). NOT NULL is unknown, so the deny branch is skipped.",
     modes: ["static"],
     references: [
       {
@@ -139,32 +161,34 @@ const check: Check = {
 
     for (const fn of all.values()) {
       const body = fn.body;
-      const vars = assignedNullableBoolVars(body, all);
+      const asgs = boolAssignments(body, all);
       const ifRe = /\bIF\b/gi;
       let m: RegExpExecArray | null;
       while ((m = ifRe.exec(body)) !== null) {
         const thenAt = plpgsqlThenAt(body, m.index + 2);
         if (thenAt < 0) continue;
         const condition = body.slice(m.index + 2, thenAt);
-        if (conditionNullGuarded(condition)) continue;
-        const afterThen = body.slice(thenAt, thenAt + 320);
+        const branchEnd = plpgsqlIfBranchEnd(body, thenAt);
+        const afterThen = body.slice(thenAt, branchEnd);
         if (!DENY_VOCAB.test(afterThen)) continue;
 
+        const vars = nullableVarsAt(asgs, m.index);
         const calls = negatedHelperCalls(condition);
         const hit = calls.find((c) => {
+          if (operandNullGuarded(condition, c.at)) return false;
           const n = c.name.toLowerCase();
           return Boolean(nullableByName.get(n)?.length);
         });
         const varHit =
           !hit &&
-          [...vars].some((v) => new RegExp(`\\bNOT\\s+${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(condition));
+          [...vars].some((v) => new RegExp(`\\bNOT\\s+(?:\\(\\s*(?:SELECT\\s+)?)?${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(condition));
         if (!hit && !varHit) continue;
 
         const helperName = hit?.name ?? "a local boolean variable";
         findings.push(
           finding(check.meta, {
             title: `${fn.signature} negates a nullable boolean helper as a deny gate`,
-            evidence: evidenceInFunction(fn, /\bNOT\s+(?:[a-zA-Z_][\w]*\.)?[a-zA-Z_][\w]*\s*\(/i),
+            evidence: evidenceInFunction(fn, /\bNOT\s+(?:\(\s*(?:SELECT\s+)?)?(?:[a-zA-Z_][\w]*\.)?[a-zA-Z_][\w]*\s*\(/i),
             message: `${fn.signature} uses IF NOT ${helperName}(...) THEN deny. The helper can return NULL (three-valued logic), and NOT NULL is unknown, so the deny branch is skipped. Wrap the helper in COALESCE(..., false) or compare with IS NOT TRUE.`,
             fix: "COALESCE the boolean helper to false (on the helper, the caller, or both). Prefer IF helper(...) IS NOT TRUE THEN deny. Suggested, unreviewed. This check does not emit SQL.",
           }),

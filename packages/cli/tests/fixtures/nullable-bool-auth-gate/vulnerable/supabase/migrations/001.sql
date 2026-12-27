@@ -1,4 +1,4 @@
-CREATE OR REPLACE FUNCTION public.current_user_item_role(p_id uuid)
+CREATE OR REPLACE FUNCTION public.item_user_role(p_id uuid)
 RETURNS text
 LANGUAGE sql
 STABLE
@@ -23,7 +23,7 @@ AS $$
     p_id IS NOT NULL
     AND (
       false
-      OR (SELECT public.current_user_item_role(p_id)) = 'editor'
+      OR (SELECT public.item_user_role(p_id)) = 'editor'
     )
 $$;
 
@@ -77,7 +77,7 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT public.current_user_item_role(p_id) IN ('editor', 'viewer')
+  SELECT public.item_user_role(p_id) IN ('editor', 'viewer')
 $$;
 
 CREATE OR REPLACE FUNCTION public.list_item(p_id uuid)
@@ -93,24 +93,58 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.auth_is_agency_item(p_id uuid)
-RETURNS boolean
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path = ''
-AS $$
-  SELECT (SELECT o.kind FROM public.orgs AS o WHERE o.id = p_id) = 'agency'
-$$;
-
-CREATE OR REPLACE FUNCTION public.touch_agency_item(p_id uuid)
+CREATE OR REPLACE FUNCTION public.wrap_item(p_id uuid)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-  IF NOT public.auth_is_agency_item(p_id) THEN
+  IF NOT (public.auth_can_write_item(p_id)) THEN
+    RAISE EXCEPTION 'not_found';
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.select_item(p_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF NOT (SELECT public.auth_can_write_item(p_id)) THEN
+    RAISE EXCEPTION 'not_found';
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.skip_next_if_deny(p_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF NOT public.auth_can_write_item(p_id) THEN
+    NULL;
+  END IF;
+  IF true THEN
+    RAISE EXCEPTION 'not_found';
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.declare_item(p_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_ok boolean := public.auth_can_write_item(p_id);
+BEGIN
+  IF NOT v_ok THEN
     RAISE EXCEPTION 'not_found';
   END IF;
 END;

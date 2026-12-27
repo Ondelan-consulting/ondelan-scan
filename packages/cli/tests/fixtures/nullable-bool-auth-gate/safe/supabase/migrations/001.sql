@@ -1,4 +1,4 @@
-CREATE OR REPLACE FUNCTION public.current_user_item_role(p_id uuid)
+CREATE OR REPLACE FUNCTION public.item_user_role(p_id uuid)
 RETURNS text
 LANGUAGE sql
 STABLE
@@ -23,7 +23,7 @@ AS $$
     p_id IS NOT NULL
     AND (
       false
-      OR (SELECT public.current_user_item_role(p_id)) = 'editor'
+      OR (SELECT public.item_user_role(p_id)) = 'editor'
     ),
     false
   )
@@ -107,6 +107,19 @@ AS $$
 BEGIN
   PERFORM 1 FROM public.items WHERE id = p_id;
   IF NOT FOUND THEN
+    RAISE EXCEPTION 'not_found';
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.paren_coalesce_item(p_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF NOT COALESCE((SELECT public.auth_can_write_item(p_id)), false) THEN
     RAISE EXCEPTION 'not_found';
   END IF;
 END;

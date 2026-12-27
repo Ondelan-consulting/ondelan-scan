@@ -1,7 +1,7 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
-import { isExposedSchema } from "../_shared/sql.js";
+import { explicitExposedSchemas, viewGrantedToJwt } from "../_shared/sql.js";
 import { finding, type Check, type Finding } from "../types.js";
 
 const check: Check = {
@@ -31,15 +31,17 @@ const check: Check = {
         const schema = (m[1] ?? "public").toLowerCase();
         const name = m[2]!;
         const line = file.content.slice(0, m.index).split("\n").length;
-        const exposed = isExposedSchema(schema, ctx.files);
+        const explicit = explicitExposedSchemas(ctx.files);
+        const jwtGranted = viewGrantedToJwt(schema, name, ctx.files);
+        const lower = explicit != null && !explicit.has(schema) && !jwtGranted;
         findings.push(
           finding(check.meta, {
             title: `View ${schema}.${name} does not use security_invoker`,
             evidence: `${file.relPath.replace(/\\/g, "/")}:${line}`,
-            severity: exposed ? check.meta.severity : "low",
-            message: exposed
-              ? `${schema}.${name} is created without WITH (security_invoker = true). Callers may see rows that RLS on the base table would hide.`
-              : `${schema}.${name} is created without WITH (security_invoker = true) in a schema that PostgREST does not expose. JWT callers cannot reach it directly; severity is low.`,
+            severity: lower ? "low" : check.meta.severity,
+            message: lower
+              ? `${schema}.${name} is created without WITH (security_invoker = true) in a schema that this repo's PostgREST config does not expose, and it is not granted to anon or authenticated. Severity is low.`
+              : `${schema}.${name} is created without WITH (security_invoker = true). Callers may see rows that RLS on the base table would hide.`,
             fix: `CREATE OR REPLACE VIEW ${schema}.${name} WITH (security_invoker = true) AS ...`,
           }),
         );

@@ -142,7 +142,8 @@ export function stripSqlComments(sql: string): string {
   return out;
 }
 
-export function exposedSchemas(files: IndexedFile[]): Set<string> {
+/** Exposed schemas from config.toml or pgrst.db_schemas. Undefined when not configured in-repo. */
+export function explicitExposedSchemas(files: IndexedFile[]): Set<string> | undefined {
   const cfg = files.find((f) => /(^|\/)supabase\/config\.toml$/i.test(f.relPath.replace(/\\/g, "/")));
   if (cfg) {
     const m = /(?:^|\n)\s*schemas\s*=\s*\[([^\]]*)\]/i.exec(cfg.content);
@@ -151,7 +152,61 @@ export function exposedSchemas(files: IndexedFile[]): Set<string> {
       if (names.length) return new Set(names);
     }
   }
-  return new Set(DEFAULT_EXPOSED);
+  const found = new Set<string>();
+  for (const file of files) {
+    if (!file.relPath.replace(/\\/g, "/").endsWith(".sql")) continue;
+    const re = /pgrst\.db_schemas\s*(?:=|TO)\s*'([^']+)'/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(file.content)) !== null) {
+      for (const part of m[1]!.split(",")) {
+        const n = part.trim().toLowerCase();
+        if (n) found.add(n);
+      }
+    }
+  }
+  return found.size ? found : undefined;
+}
+
+export function exposedSchemas(files: IndexedFile[]): Set<string> {
+  return explicitExposedSchemas(files) ?? new Set(DEFAULT_EXPOSED);
+}
+
+const JWT_ROLES = new Set(["anon", "authenticated"]);
+
+/** Last GRANT/REVOKE wins: true when anon or authenticated currently have rights on the view. */
+export function viewGrantedToJwt(schema: string, name: string, files: IndexedFile[]): boolean {
+  const key = `${schema.toLowerCase()}.${name.toLowerCase()}`;
+  let granted = false;
+  const sqlFiles = files
+    .filter((f) => {
+      const n = f.relPath.replace(/\\/g, "/");
+      return n.endsWith(".sql") && !isNonProductionPath(n);
+    })
+    .sort((a, b) => {
+      const an = a.relPath.replace(/\\/g, "/").split("/").pop() ?? a.relPath;
+      const bn = b.relPath.replace(/\\/g, "/").split("/").pop() ?? b.relPath;
+      return an.localeCompare(bn);
+    });
+  const re =
+    /\b(GRANT|REVOKE)\s+(ALL(?:\s+PRIVILEGES)?|SELECT)\s+ON\s+(?:TABLE|VIEW)\s+(?:([a-zA-Z_][\w]*)\.)?([a-zA-Z_][\w]*)\s+(TO|FROM)\s+([^;]+)/gi;
+  for (const file of sqlFiles) {
+    const sql = stripSqlComments(file.content);
+    let m: RegExpExecArray | null;
+    re.lastIndex = 0;
+    while ((m = re.exec(sql)) !== null) {
+      const sch = (m[3] ?? "public").toLowerCase();
+      const nam = (m[4] ?? "").toLowerCase();
+      if (`${sch}.${nam}` !== key) continue;
+      const roles = (m[6] ?? "")
+        .split(",")
+        .map((s) => s.trim().replace(/^["']|["']$/g, "").toLowerCase())
+        .filter(Boolean);
+      const jwt = roles.some((r) => JWT_ROLES.has(r));
+      if (!jwt) continue;
+      granted = /^GRANT/i.test(m[1] ?? "");
+    }
+  }
+  return granted;
 }
 
 export function isExposedSchema(schema: string, files: IndexedFile[]): boolean {

@@ -11,11 +11,11 @@ import { extractBalanced, stripSqlComments } from "./sql.js";
  * migrations. GRANT/REVOKE accumulate (CREATE OR REPLACE keeps ACLs). DROP
  * removes the signature. Comments, tests, docs, and seed files are ignored.
  *
- * In-place body patches: a helper whose body uses pg_get_functiondef plus
- * replace/EXECUTE is treated as a source patcher. Top-level SELECT/PERFORM
- * of that helper with (signature, from, to) string arguments applies `from` →
- * `to` on the replayed body when `from` occurs exactly once. Exact match
- * only; whitespace-divergent live catalog needles are left alone.
+ * In-place body patches: a helper whose first three parameters are used as
+ * (target, from, to) with pg_get_functiondef plus replace/EXECUTE is a
+ * source patcher. Top-level SELECT/PERFORM of that helper is applied in
+ * statement order (mixed with CREATE/DROP/GRANT in the same file). Arguments
+ * must each be one string literal. `from` must occur exactly once.
  */
 
 export interface SqlArg {
@@ -218,7 +218,7 @@ function applyGrant(fn: SqlFunction, kind: "grant" | "revoke", roles: string[]):
 const cache = new WeakMap<IndexedFile[], Map<string, SqlFunction>>();
 
 const STMT_RE =
-  /\bCREATE\s+(OR\s+REPLACE\s+)?FUNCTION\b|\bDROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?|\b(?:GRANT|REVOKE)\s+(?:ALL(?:\s+PRIVILEGES)?|EXECUTE)\s+ON\s+FUNCTION\s+/gi;
+  /\bCREATE\s+(OR\s+REPLACE\s+)?FUNCTION\b|\bDROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?|\b(?:GRANT|REVOKE)\s+(?:ALL(?:\s+PRIVILEGES)?|EXECUTE)\s+ON\s+FUNCTION\s+|\b(?:SELECT|PERFORM)\s+(?:[a-zA-Z_][\w]*\.)?[a-zA-Z_][\w]*\s*\(/gi;
 
 export function replaySqlFunctions(files: IndexedFile[]): Map<string, SqlFunction> {
   const hit = cache.get(files);
@@ -255,10 +255,16 @@ export function replaySqlFunctions(files: IndexedFile[]): Map<string, SqlFunctio
 
   for (const file of sqlSourceFiles(files)) {
     const sql = stripSqlComments(file.content);
+    const mask = quotedRegions(sql);
     STMT_RE.lastIndex = 0;
     let m: RegExpExecArray | null;
     while ((m = STMT_RE.exec(sql)) !== null) {
+      if (mask[m.index]) continue;
       const tok = m[0];
+      if (/^(?:SELECT|PERFORM)\b/i.test(tok)) {
+        tryApplyInPlacePatch(sql, m.index, bySig, byName);
+        continue;
+      }
       if (/^CREATE/i.test(tok)) {
         const parsed = parseCreateFunction(sql, m.index + tok.length, file);
         if (!parsed) continue;
@@ -311,19 +317,41 @@ export function replaySqlFunctions(files: IndexedFile[]): Map<string, SqlFunctio
         applyGrant(fn, kind, roles);
       }
     }
-    applyInPlaceFunctionPatches(sql, bySig, byName);
   }
 
   cache.set(files, bySig);
   return bySig;
 }
 
+function identRe(name: string): string {
+  return name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 function isSourcePatchHelper(fn: SqlFunction): boolean {
-  return (
-    /pg_get_functiondef\s*\(/i.test(fn.body) &&
-    /\b(?:regexp_)?replace\s*\(/i.test(fn.body) &&
-    /\bEXECUTE\b/i.test(fn.body)
-  );
+  const names = fn.args.map((a) => a.name).filter(Boolean);
+  if (names.length < 3) return false;
+  const [target, from, to] = names;
+  if (!target || !from || !to) return false;
+  if (!/\bEXECUTE\b/i.test(fn.body)) return false;
+  const t = identRe(target);
+  const f = identRe(from);
+  const r = identRe(to);
+  const usesTarget =
+    new RegExp(`pg_get_functiondef\\s*\\(\\s*${t}\\b`, "i").test(fn.body) ||
+    new RegExp(`\\b${t}\\s*::\\s*regprocedure`, "i").test(fn.body);
+  if (!usesTarget) return false;
+  const replaceCall = /\b(?:regexp_)?replace\s*\(/gi;
+  let m: RegExpExecArray | null;
+  while ((m = replaceCall.exec(fn.body)) !== null) {
+    const open = m.index + m[0].length - 1;
+    const inside = extractBalanced(fn.body, open);
+    const args = splitTopLevel(inside);
+    if (args.length < 3) continue;
+    const a1 = args[1]!.trim();
+    const a2 = args[2]!.trim();
+    if (new RegExp(`^${f}$`, "i").test(a1) && new RegExp(`^${r}$`, "i").test(a2)) return true;
+  }
+  return false;
 }
 
 function quotedRegions(sql: string): boolean[] {
@@ -392,7 +420,10 @@ function parseSqlStringArg(raw: string): string | undefined {
       i += 1;
       continue;
     }
-    if (s[i] === "'") return out;
+    if (s[i] === "'") {
+      if (s.slice(i + 1).trim() !== "") return undefined;
+      return out;
+    }
     out += s[i];
   }
   return undefined;
@@ -425,51 +456,48 @@ function lookupByRegprocedure(
   return undefined;
 }
 
-function applyInPlaceFunctionPatches(
+function tryApplyInPlacePatch(
   sql: string,
+  selectAt: number,
   bySig: Map<string, SqlFunction>,
   byName: Map<string, Set<string>>,
 ): void {
-  const mask = quotedRegions(sql);
-  const re = /\b(?:SELECT|PERFORM)\s+((?:[a-zA-Z_][\w]*\.)?[a-zA-Z_][\w]*)\s*\(/gi;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(sql)) !== null) {
-    if (mask[m.index]) continue;
-    const callee = m[1]!.toLowerCase();
-    let schema = "public";
-    let name = callee;
-    const dot = callee.indexOf(".");
-    if (dot >= 0) {
-      schema = callee.slice(0, dot);
-      name = callee.slice(dot + 1);
-    }
-    const helpers = [...(byName.get(`${schema}.${name}`) ?? [])]
-      .map((s) => bySig.get(s))
-      .filter((x): x is SqlFunction => x !== undefined && isSourcePatchHelper(x));
-    if (!helpers.length && schema === "public") {
-      for (const [key, set] of byName) {
-        if (!key.endsWith(`.${name}`)) continue;
-        for (const s of set) {
-          const fn = bySig.get(s);
-          if (fn && isSourcePatchHelper(fn)) helpers.push(fn);
-        }
+  const call = /\b(?:SELECT|PERFORM)\s+((?:[a-zA-Z_][\w]*\.)?[a-zA-Z_][\w]*)\s*\(/i.exec(sql.slice(selectAt));
+  if (!call?.[1]) return;
+  const callee = call[1].toLowerCase();
+  let schema = "public";
+  let name = callee;
+  const dot = callee.indexOf(".");
+  if (dot >= 0) {
+    schema = callee.slice(0, dot);
+    name = callee.slice(dot + 1);
+  }
+  const helpers = [...(byName.get(`${schema}.${name}`) ?? [])]
+    .map((s) => bySig.get(s))
+    .filter((x): x is SqlFunction => x !== undefined && isSourcePatchHelper(x));
+  if (!helpers.length && schema === "public") {
+    for (const [key, set] of byName) {
+      if (!key.endsWith(`.${name}`)) continue;
+      for (const s of set) {
+        const fn = bySig.get(s);
+        if (fn && isSourcePatchHelper(fn)) helpers.push(fn);
       }
     }
-    if (!helpers.length) continue;
-    const open = m.index + m[0].length - 1;
-    const argsRaw = extractBalanced(sql, open);
-    const parts = splitTopLevel(argsRaw);
-    if (parts.length < 3) continue;
-    const sigLit = parseSqlStringArg(parts[0]!);
-    const fromLit = parseSqlStringArg(parts[1]!);
-    const toLit = parseSqlStringArg(parts[2]!);
-    if (!sigLit || fromLit === undefined || toLit === undefined) continue;
-    const target = lookupByRegprocedure(sigLit, bySig, byName);
-    if (!target || !fromLit) continue;
-    const pieces = target.body.split(fromLit);
-    if (pieces.length !== 2) continue;
-    target.body = pieces.join(toLit);
   }
+  if (!helpers.length) return;
+  const open = selectAt + call[0].length - 1;
+  const argsRaw = extractBalanced(sql, open);
+  const parts = splitTopLevel(argsRaw);
+  if (parts.length < 3) return;
+  const sigLit = parseSqlStringArg(parts[0]!);
+  const fromLit = parseSqlStringArg(parts[1]!);
+  const toLit = parseSqlStringArg(parts[2]!);
+  if (!sigLit || fromLit === undefined || toLit === undefined) return;
+  const target = lookupByRegprocedure(sigLit, bySig, byName);
+  if (!target || !fromLit) return;
+  const pieces = target.body.split(fromLit);
+  if (pieces.length !== 2) return;
+  target.body = pieces.join(toLit);
 }
 
 function parseNamedArgs(argList: string): SqlArg[] {
@@ -636,6 +664,157 @@ export function plpgsqlThenAt(src: string, from: number): number {
     else if (depth === 0 && /^THEN\b/i.test(src.slice(i))) return i;
   }
   return -1;
+}
+
+/** End of the THEN/ELSIF branch starting at `thenAt` (index of THEN), or src.length. */
+export function plpgsqlIfBranchEnd(src: string, thenAt: number): number {
+  let paren = 0;
+  let ifNest = 0;
+  let caseDepth = 0;
+  let loopDepth = 0;
+  let inS = false;
+  let inD = false;
+  const atKw = (i: number, kw: string) =>
+    (i === 0 || !/[A-Za-z0-9_]/.test(src[i - 1]!)) && new RegExp(`^${kw}\\b`, "i").test(src.slice(i));
+  for (let i = thenAt + 4; i < src.length; i++) {
+    const c = src[i];
+    if (inS) {
+      if (c === "'" && src[i + 1] === "'") {
+        i += 1;
+        continue;
+      }
+      if (c === "'") inS = false;
+      continue;
+    }
+    if (inD) {
+      if (c === '"' && src[i + 1] === '"') {
+        i += 1;
+        continue;
+      }
+      if (c === '"') inD = false;
+      continue;
+    }
+    if (c === "'") {
+      inS = true;
+      continue;
+    }
+    if (c === '"') {
+      inD = true;
+      continue;
+    }
+    if (c === "(") {
+      paren += 1;
+      continue;
+    }
+    if (c === ")") {
+      paren = Math.max(0, paren - 1);
+      continue;
+    }
+    if (paren !== 0) continue;
+    if (atKw(i, "CASE")) {
+      caseDepth += 1;
+      continue;
+    }
+    if (caseDepth > 0) {
+      if (/^END\s+CASE\b/i.test(src.slice(i))) {
+        caseDepth -= 1;
+        i += 7;
+      }
+      continue;
+    }
+    if (atKw(i, "LOOP") || atKw(i, "WHILE") || atKw(i, "FOR")) {
+      loopDepth += 1;
+      continue;
+    }
+    if (loopDepth > 0) {
+      if (/^END\s+LOOP\b/i.test(src.slice(i))) {
+        loopDepth -= 1;
+        i += 7;
+      }
+      continue;
+    }
+    if (ifNest === 0 && atKw(i, "ELSIF")) return i;
+    if (ifNest === 0 && atKw(i, "ELSE")) return i;
+    if (/^END\s+IF\b/i.test(src.slice(i))) {
+      if (ifNest === 0) return i;
+      ifNest -= 1;
+      i += 5;
+      continue;
+    }
+    if (atKw(i, "IF")) ifNest += 1;
+  }
+  return src.length;
+}
+
+function rhsUntilSemi(body: string, from: number): string {
+  let depth = 0;
+  let inS = false;
+  let inD = false;
+  for (let i = from; i < body.length; i++) {
+    const c = body[i];
+    if (inS) {
+      if (c === "'" && body[i + 1] === "'") {
+        i += 1;
+        continue;
+      }
+      if (c === "'") inS = false;
+      continue;
+    }
+    if (inD) {
+      if (c === '"' && body[i + 1] === '"') {
+        i += 1;
+        continue;
+      }
+      if (c === '"') inD = false;
+      continue;
+    }
+    if (c === "'") {
+      inS = true;
+      continue;
+    }
+    if (c === '"') {
+      inD = true;
+      continue;
+    }
+    if (c === "(") depth += 1;
+    else if (c === ")") depth = Math.max(0, depth - 1);
+    else if (c === ";" && depth === 0) return body.slice(from, i);
+  }
+  return body.slice(from);
+}
+
+export interface PlpgsqlAssign {
+  name: string;
+  index: number;
+  rhs: string;
+}
+
+/** DECLARE `v type := expr` plus body `v := expr`, in source order. */
+export function plpgsqlAssignments(body: string): PlpgsqlAssign[] {
+  const out: PlpgsqlAssign[] = [];
+  const begin = /\bBEGIN\b/i.exec(body);
+  const declStart = /\bDECLARE\b/i.exec(body);
+  if (declStart && begin && begin.index > declStart.index) {
+    const decl = body.slice(declStart.index, begin.index);
+    const re = /\b([a-zA-Z_][\w]*)\s+[a-zA-Z_][\w%]*(?:\s*\([^)]*\))?(?:\s+NOT\s+NULL)?\s*:=/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(decl)) !== null) {
+      const abs = declStart.index + m.index;
+      out.push({ name: m[1]!.toLowerCase(), index: abs, rhs: rhsUntilSemi(body, abs + m[0].length) });
+    }
+  }
+  const from = begin ? begin.index : 0;
+  const rest = body.slice(from);
+  const asg = /\b([a-zA-Z_][\w]*)\s*:=/gi;
+  let m: RegExpExecArray | null;
+  while ((m = asg.exec(rest)) !== null) {
+    const name = m[1]!.toLowerCase();
+    if (name === "begin" || name === "end" || name === "if" || name === "then" || name === "else") continue;
+    const abs = from + m.index;
+    out.push({ name, index: abs, rhs: rhsUntilSemi(body, abs + m[0].length) });
+  }
+  out.sort((a, b) => a.index - b.index);
+  return out;
 }
 
 export function matchingParen(src: string, openIndex: number): number {

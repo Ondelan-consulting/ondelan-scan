@@ -129,7 +129,7 @@ CREATE FUNCTION private.helper() RETURNS void LANGUAGE sql AS $$ SELECT 1; $$;
   it("applies in-place pg_get_functiondef replace patches to the replayed body", () => {
     const files = sqlFiles({
       "001.sql": `
-CREATE OR REPLACE FUNCTION private.patch_function_source(p_signature text, p_from text, p_to text)
+CREATE OR REPLACE FUNCTION private.apply_body_replace(p_signature text, p_from text, p_to text)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -163,7 +163,7 @@ END;
 $$;
 `,
       "002.sql": `
-SELECT private.patch_function_source(
+SELECT private.apply_body_replace(
   'public.publish_item(uuid)',
   'IF v_role NOT IN (''owner'', ''admin'') THEN',
   'IF COALESCE(v_role, '''') NOT IN (''owner'', ''admin'') THEN'
@@ -179,7 +179,7 @@ SELECT private.patch_function_source(
   it("leaves the body unchanged when the from needle is not unique", () => {
     const files = sqlFiles({
       "001.sql": `
-CREATE OR REPLACE FUNCTION private.patch_function_source(p_signature text, p_from text, p_to text)
+CREATE OR REPLACE FUNCTION private.apply_body_replace(p_signature text, p_from text, p_to text)
 RETURNS void
 LANGUAGE plpgsql
 AS $$
@@ -200,7 +200,7 @@ END;
 $$;
 `,
       "002.sql": `
-SELECT private.patch_function_source(
+SELECT private.apply_body_replace(
   'public.publish_item()',
   'IF v_role NOT IN (''owner'') THEN',
   'IF COALESCE(v_role, '''') NOT IN (''owner'') THEN'
@@ -210,6 +210,120 @@ SELECT private.patch_function_source(
     const map = replaySqlFunctions(files);
     const pub = fn(map, "publish_item");
     expect(pub?.body.match(/IF v_role NOT IN/g)?.length).toBe(2);
+    expect(pub?.body).not.toMatch(/COALESCE/);
+  });
+
+  it("applies patches in statement order so a later CREATE in the same file wins", () => {
+    const files = sqlFiles({
+      "001.sql": `
+CREATE OR REPLACE FUNCTION private.apply_body_replace(p_target text, p_from text, p_to text)
+RETURNS void
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  PERFORM pg_get_functiondef(p_target::regprocedure);
+  EXECUTE replace(v_def, p_from, p_to);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.publish_item()
+RETURNS void
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF v_role NOT IN ('owner') THEN NULL; END IF;
+END;
+$$;
+
+SELECT private.apply_body_replace(
+  'public.publish_item()',
+  'IF v_role NOT IN (''owner'') THEN',
+  'IF COALESCE(v_role, '''') NOT IN (''owner'') THEN'
+);
+
+CREATE OR REPLACE FUNCTION public.publish_item()
+RETURNS void
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF v_role NOT IN ('staff') THEN NULL; END IF;
+END;
+$$;
+`,
+    });
+    const map = replaySqlFunctions(files);
+    const pub = fn(map, "publish_item");
+    expect(pub?.body).toMatch(/NOT IN \('staff'\)/);
+    expect(pub?.body).not.toMatch(/COALESCE/);
+  });
+
+  it("does not apply a patch whose from/to arguments are concatenated expressions", () => {
+    const files = sqlFiles({
+      "001.sql": `
+CREATE OR REPLACE FUNCTION private.apply_body_replace(p_target text, p_from text, p_to text)
+RETURNS void
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  PERFORM pg_get_functiondef(p_target::regprocedure);
+  EXECUTE replace(v_def, p_from, p_to);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.publish_item()
+RETURNS void
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF v_role NOT IN ('owner') THEN NULL; END IF;
+END;
+$$;
+
+SELECT private.apply_body_replace(
+  'public.publish_item()',
+  'IF v_role NOT IN (' || '''owner'') THEN',
+  'IF COALESCE(v_role, '''') NOT IN (''owner'') THEN'
+);
+`,
+    });
+    const map = replaySqlFunctions(files);
+    const pub = fn(map, "publish_item");
+    expect(pub?.body).toMatch(/IF v_role NOT IN \('owner'\)/);
+    expect(pub?.body).not.toMatch(/COALESCE/);
+  });
+
+  it("does not treat a helper as a patcher unless params are target, from, to", () => {
+    const files = sqlFiles({
+      "001.sql": `
+CREATE OR REPLACE FUNCTION private.apply_body_replace(p_target text, p_from text, p_to text)
+RETURNS void
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  PERFORM pg_get_functiondef('public.publish_item()'::regprocedure);
+  EXECUTE replace(v_def, 'x', 'y');
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.publish_item()
+RETURNS void
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF v_role NOT IN ('owner') THEN NULL; END IF;
+END;
+$$;
+
+SELECT private.apply_body_replace(
+  'public.publish_item()',
+  'IF v_role NOT IN (''owner'') THEN',
+  'IF COALESCE(v_role, '''') NOT IN (''owner'') THEN'
+);
+`,
+    });
+    const map = replaySqlFunctions(files);
+    const pub = fn(map, "publish_item");
+    expect(pub?.body).toMatch(/IF v_role NOT IN \('owner'\)/);
     expect(pub?.body).not.toMatch(/COALESCE/);
   });
 

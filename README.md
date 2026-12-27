@@ -147,10 +147,10 @@ Every finding has severity, evidence (`file:line` or table/policy), why it matte
 
 To record an accepted finding, give a reason (the item still appears under **suppressed**; it is not a pass):
 
-- Path glob: `.ondelan-scanignore` with `# reason: ...` on the previous line, or `glob # reason: ...`
-- One line: `ondelan-ignore <check-id> -- reason: ...` on that line or the previous line
+- Path glob: `.ondelan-scanignore` with `# reason: ...` on the previous line, or `glob # reason: ...`. A matching path is omitted from **every** check (the file is not scanned). Use this for generated trees or vendor dirs, not for one finding in a live source file.
+- One line: `ondelan-ignore <check-id> -- reason: ...` on that line or the previous line. Prefer this for a historical `DROP TABLE` (check `destructive-prod`) or an intended public Edge handler (`edge-verify-jwt` / `unauthenticated-routes`).
 
-Examples: a historical `DROP TABLE` migration file; `verify_jwt = false` on an origin-locked public ingest function. Do not use this to hide a live fail-open.
+Do not use either form to hide a live fail-open.
 
 JSON Schema: [`packages/cli/src/schema/ondelan-scan-report.schema.json`](packages/cli/src/schema/ondelan-scan-report.schema.json).
 

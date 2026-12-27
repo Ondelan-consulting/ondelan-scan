@@ -360,12 +360,13 @@ Options:
 Suppression (accepted findings; listed as suppressed, never dropped silently):
   .ondelan-scanignore   Gitignore-style globs. Each glob needs a reason
                         (# reason: ... on the previous line, or glob # reason: ...).
-                        Example: supabase/migrations/20200101_drop_legacy.sql
-                        # reason: historical cleanup already applied
+                        A matching path is skipped for every check.
   ondelan-ignore        Inline, same line or previous line:
                         ondelan-ignore <check-id> -- reason: ...
                         (reason required, at least 3 characters).
-                        Example: # ondelan-ignore edge-verify-jwt -- reason: hashed mail token
+                        Prefer this for one historical DROP TABLE or one
+                        public Edge handler. Example:
+                        # ondelan-ignore destructive-prod -- reason: already-applied cleanup
 
   ondelan-scan init --agent ${AGENT_KINDS.join("|")} [--path <dir>] [--dry-run]
                         Create missing agent/MCP files. cursor|claude|all also install the

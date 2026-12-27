@@ -10,6 +10,8 @@ import {
 
 export type Nullability = "never" | "null" | "unknown";
 
+const nullCache = new WeakMap<Map<string, SqlFunction>, Map<string, Nullability>>();
+
 function stripOuterParens(expr: string): string {
   let t = expr.trim();
   while (t.startsWith("(")) {
@@ -57,8 +59,12 @@ function sliceTo(src: string, from: number, pred: (i: number) => boolean): numbe
   return src.length;
 }
 
-function splitTopLevelKeyword(src: string, keyword: "AND" | "OR"): string[] {
-  const re = keyword === "AND" ? /^AND\b/i : /^OR\b/i;
+function atKeyword(src: string, i: number, keyword: string): boolean {
+  if (i > 0 && /[A-Za-z0-9_]/.test(src[i - 1]!)) return false;
+  return new RegExp(`^${keyword}\\b`, "i").test(src.slice(i));
+}
+
+export function splitTopLevelKeyword(src: string, keyword: "AND" | "OR"): string[] {
   const parts: string[] = [];
   let depth = 0;
   let inS = false;
@@ -99,7 +105,7 @@ function splitTopLevelKeyword(src: string, keyword: "AND" | "OR"): string[] {
       continue;
     }
     if (depth !== 0) continue;
-    if (!re.test(src.slice(i))) continue;
+    if (!atKeyword(src, i, keyword)) continue;
     if (keyword === "AND") {
       const before = src.slice(start, i);
       if (/\bBETWEEN\b[\s\S]*$/i.test(before) && !/\bAND\b/i.test(before.replace(/^[\s\S]*\bBETWEEN\b/i, ""))) {
@@ -108,8 +114,7 @@ function splitTopLevelKeyword(src: string, keyword: "AND" | "OR"): string[] {
     }
     const left = src.slice(start, i).trim();
     if (left) parts.push(left);
-    const tok = re.exec(src.slice(i))![0]!;
-    i += tok.length - 1;
+    i += keyword.length - 1;
     start = i + 1;
   }
   const tail = src.slice(start).trim();
@@ -124,7 +129,7 @@ function isTrueFalseLiteral(expr: string): Nullability | undefined {
   return undefined;
 }
 
-function hasTopLevelFrom(sql: string): boolean {
+export function hasTopLevelFrom(sql: string): boolean {
   let depth = 0;
   let inS = false;
   let inD = false;
@@ -156,12 +161,49 @@ function hasTopLevelFrom(sql: string): boolean {
     }
     if (c === "(") depth += 1;
     else if (c === ")") depth = Math.max(0, depth - 1);
-    else if (depth === 0 && /\bFROM\b/i.test(sql.slice(i, i + 5))) return true;
+    else if (depth === 0 && atKeyword(sql, i, "FROM")) return true;
   }
   return false;
 }
 
-function parseLeadingCall(expr: string): { name: string; args: string; rest: string } | undefined {
+function hasTopLevelGroupBy(sql: string): boolean {
+  let depth = 0;
+  let inS = false;
+  let inD = false;
+  for (let i = 0; i < sql.length; i++) {
+    const c = sql[i];
+    if (inS) {
+      if (c === "'" && sql[i + 1] === "'") {
+        i += 1;
+        continue;
+      }
+      if (c === "'") inS = false;
+      continue;
+    }
+    if (inD) {
+      if (c === '"' && sql[i + 1] === '"') {
+        i += 1;
+        continue;
+      }
+      if (c === '"') inD = false;
+      continue;
+    }
+    if (c === "'") {
+      inS = true;
+      continue;
+    }
+    if (c === '"') {
+      inD = true;
+      continue;
+    }
+    if (c === "(") depth += 1;
+    else if (c === ")") depth = Math.max(0, depth - 1);
+    else if (depth === 0 && atKeyword(sql, i, "GROUP") && /^\s+BY\b/i.test(sql.slice(i + 5))) return true;
+  }
+  return false;
+}
+
+export function parseLeadingCall(expr: string): { name: string; args: string; rest: string } | undefined {
   const t = expr.trim();
   const m = /^(?:([a-zA-Z_][\w]*)\.)?([a-zA-Z_][\w]*)\s*\(/.exec(t);
   if (!m) return undefined;
@@ -175,17 +217,15 @@ function parseLeadingCall(expr: string): { name: string; args: string; rest: str
 }
 
 function combineAnd(parts: Nullability[]): Nullability {
-  if (parts.includes("null") && !parts.includes("unknown")) return "null";
+  if (parts.includes("unknown")) return "unknown";
   if (parts.includes("null")) return "null";
-  if (parts.every((p) => p === "never")) return "never";
-  return "unknown";
+  return "never";
 }
 
 function combineOr(parts: Nullability[]): Nullability {
-  if (parts.includes("null") && !parts.includes("unknown")) return "null";
+  if (parts.includes("unknown")) return "unknown";
   if (parts.includes("null")) return "null";
-  if (parts.every((p) => p === "never")) return "never";
-  return "unknown";
+  return "never";
 }
 
 function sqlSelectExpr(body: string): string {
@@ -194,118 +234,59 @@ function sqlSelectExpr(body: string): string {
   return t.trim();
 }
 
-export function exprNullability(
-  expr: string,
-  all: Map<string, SqlFunction>,
-  visiting: Set<string>,
-): Nullability {
-  const t = stripOuterParens(expr);
-  if (!t) return "unknown";
-  const lit = isTrueFalseLiteral(t);
-  if (lit) return lit;
-  if (/^'(?:[^']|'')*'$/.test(t)) return "never";
-  if (/^\d+(\.\d+)?$/.test(t)) return "never";
-
-  if (/^EXISTS\s*\(/i.test(t)) return "never";
-
-  if (/^COALESCE\s*\(/i.test(t)) {
-    const open = t.indexOf("(");
-    const cidx = matchingParen(t, open);
-    if (cidx > open) {
-      const parts: string[] = [];
-      let depth = 0;
-      let inS = false;
-      let inD = false;
-      let start = open + 1;
-      for (let i = open + 1; i < cidx; i++) {
-        const ch = t[i];
-        if (inS) {
-          if (ch === "'" && t[i + 1] === "'") {
-            i += 1;
-            continue;
-          }
-          if (ch === "'") inS = false;
-          continue;
-        }
-        if (inD) {
-          if (ch === '"' && t[i + 1] === '"') {
-            i += 1;
-            continue;
-          }
-          if (ch === '"') inD = false;
-          continue;
-        }
-        if (ch === "'") {
-          inS = true;
-          continue;
-        }
-        if (ch === '"') {
-          inD = true;
-          continue;
-        }
-        if (ch === "(") depth += 1;
-        else if (ch === ")") depth = Math.max(0, depth - 1);
-        else if (ch === "," && depth === 0) {
-          parts.push(t.slice(start, i).trim());
-          start = i + 1;
-        }
+function splitCommaArgs(inside: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let inS = false;
+  let inD = false;
+  let start = 0;
+  for (let i = 0; i <= inside.length; i++) {
+    const ch = i < inside.length ? inside[i] : ",";
+    if (inS) {
+      if (ch === "'" && inside[i + 1] === "'") {
+        i += 1;
+        continue;
       }
-      parts.push(t.slice(start, cidx).trim());
-      const last = parts[parts.length - 1] ?? "";
-      if (/^(true|false)(?:::(?:boolean|bool))?\s*$/i.test(last)) return "never";
+      if (ch === "'") inS = false;
+      continue;
     }
-    return "unknown";
-  }
-
-  if (/^NOT\s+/i.test(t)) {
-    return exprNullability(t.replace(/^NOT\s+/i, ""), all, visiting);
-  }
-
-  const orParts = splitTopLevelKeyword(t, "OR");
-  if (orParts.length > 1) return combineOr(orParts.map((p) => exprNullability(p, all, visiting)));
-  const andParts = splitTopLevelKeyword(t, "AND");
-  if (andParts.length > 1) return combineAnd(andParts.map((p) => exprNullability(p, all, visiting)));
-
-  if (/\bIS\s+(NOT\s+)?(NULL|TRUE|FALSE|UNKNOWN)\b/i.test(t)) return "never";
-  if (/\bIS\s+(NOT\s+)?DISTINCT\s+FROM\b/i.test(t)) return "never";
-
-  const cmp = topLevelComparison(t);
-  if (cmp) {
-    const left = exprNullability(cmp.left, all, visiting);
-    const right = exprNullability(cmp.right, all, visiting);
-    if (left === "null" || right === "null") return "null";
-    if (left === "never" && right === "never") return "never";
-    return "unknown";
-  }
-
-  if (/^\(\s*SELECT\b/i.test(t) || /^SELECT\b/i.test(t)) {
-    const inner = t.startsWith("(") ? stripOuterParens(t) : t;
-    if (hasTopLevelFrom(inner)) return "null";
-    return exprNullability(sqlSelectExpr(inner), all, visiting);
-  }
-
-  const call = parseLeadingCall(t);
-  if (call && !call.rest) {
-    const lname = call.name.toLowerCase();
-    if (lname === "exists" || lname.endsWith(".exists")) return "never";
-    if (lname === "coalesce" || lname.endsWith(".coalesce")) {
-      return exprNullability(`COALESCE(${call.args})`, all, visiting);
+    if (inD) {
+      if (ch === '"' && inside[i + 1] === '"') {
+        i += 1;
+        continue;
+      }
+      if (ch === '"') inD = false;
+      continue;
     }
-    const fns = lookupSqlFunctions(all, call.name);
-    if (!fns.length) return "unknown";
-    let seenNull = false;
-    let seenUnknown = false;
-    for (const fn of fns) {
-      const n = functionResultNullability(fn, all, visiting);
-      if (n === "null") seenNull = true;
-      else if (n === "unknown") seenUnknown = true;
+    if (ch === "'") {
+      inS = true;
+      continue;
     }
-    if (seenNull) return "null";
-    if (seenUnknown) return "unknown";
-    return "never";
+    if (ch === '"') {
+      inD = true;
+      continue;
+    }
+    if (ch === "(") depth += 1;
+    else if (ch === ")") depth = Math.max(0, depth - 1);
+    else if (ch === "," && depth === 0) {
+      parts.push(inside.slice(start, i).trim());
+      start = i + 1;
+    }
   }
+  return parts;
+}
 
+function coalesceNullability(inside: string, all: Map<string, SqlFunction>, visiting: Set<string>): Nullability {
+  const parts = splitCommaArgs(inside);
+  const last = parts[parts.length - 1] ?? "";
+  const lastN = exprNullability(last, all, visiting);
+  if (lastN === "never") return "never";
   return "unknown";
+}
+
+function isCountSelect(selectBody: string): boolean {
+  const inner = sqlSelectExpr(selectBody);
+  return /^(?:pg_catalog\.)?count\s*\(/i.test(inner);
 }
 
 function topLevelComparison(expr: string): { left: string; right: string } | undefined {
@@ -347,12 +328,12 @@ function topLevelComparison(expr: string): { left: string; right: string } | und
       continue;
     }
     if (depth !== 0) continue;
-    if (/\bIS\b/i.test(expr.slice(i, i + 3))) return undefined;
-    const notIn = /^NOT\s+IN\b/i.exec(expr.slice(i));
-    if (notIn) {
-      return { left: expr.slice(0, i).trim(), right: expr.slice(i + notIn[0].length).trim() };
+    if (atKeyword(expr, i, "IS")) return undefined;
+    if (atKeyword(expr, i, "NOT") && /^\s+IN\b/i.test(expr.slice(i + 3))) {
+      const rest = expr.slice(i + 3).replace(/^\s+IN\b/i, "");
+      return { left: expr.slice(0, i).trim(), right: rest.trim() };
     }
-    if (/^IN\b/i.test(expr.slice(i))) {
+    if (atKeyword(expr, i, "IN")) {
       return { left: expr.slice(0, i).trim(), right: expr.slice(i + 2).trim() };
     }
     if (expr.startsWith("<>", i) || expr.startsWith("!=", i) || expr.startsWith("<=", i) || expr.startsWith(">=", i)) {
@@ -363,6 +344,95 @@ function topLevelComparison(expr: string): { left: string; right: string } | und
     }
   }
   return undefined;
+}
+
+export function unwrapSelectCall(expr: string): string {
+  let t = stripOuterParens(expr);
+  for (let n = 0; n < 4; n++) {
+    const next = stripOuterParens(t);
+    if (/^SELECT\s+/i.test(next) && !hasTopLevelFrom(next)) {
+      t = stripOuterParens(next.replace(/^SELECT\s+/i, ""));
+      continue;
+    }
+    t = next;
+    break;
+  }
+  return t;
+}
+
+export function exprNullability(
+  expr: string,
+  all: Map<string, SqlFunction>,
+  visiting: Set<string>,
+): Nullability {
+  const t = stripOuterParens(expr);
+  if (!t) return "unknown";
+
+  const orParts = splitTopLevelKeyword(t, "OR");
+  if (orParts.length > 1) return combineOr(orParts.map((p) => exprNullability(p, all, visiting)));
+  const andParts = splitTopLevelKeyword(t, "AND");
+  if (andParts.length > 1) return combineAnd(andParts.map((p) => exprNullability(p, all, visiting)));
+
+  const lit = isTrueFalseLiteral(t);
+  if (lit) return lit;
+  if (/^'(?:[^']|'')*'$/.test(t)) return "never";
+  if (/^\d+(\.\d+)?$/.test(t)) return "never";
+
+  if (/^EXISTS\s*\(/i.test(t)) return "never";
+
+  if (/^COALESCE\s*\(/i.test(t)) {
+    const open = t.indexOf("(");
+    const cidx = matchingParen(t, open);
+    if (cidx > open) return coalesceNullability(t.slice(open + 1, cidx), all, visiting);
+    return "unknown";
+  }
+
+  if (/^NOT\s+/i.test(t)) {
+    return exprNullability(t.replace(/^NOT\s+/i, ""), all, visiting);
+  }
+
+  if (/\bIS\s+(NOT\s+)?(NULL|TRUE|FALSE|UNKNOWN)\b/i.test(t)) return "never";
+  if (/\bIS\s+(NOT\s+)?DISTINCT\s+FROM\b/i.test(t)) return "never";
+
+  const cmp = topLevelComparison(t);
+  if (cmp) {
+    const left = exprNullability(cmp.left, all, visiting);
+    const right = exprNullability(cmp.right, all, visiting);
+    if (left === "null" || right === "null") return "null";
+    if (left === "never" && right === "never") return "never";
+    return "unknown";
+  }
+
+  if (/^\(\s*SELECT\b/i.test(t) || /^SELECT\b/i.test(t)) {
+    const inner = t.startsWith("(") ? stripOuterParens(t) : t;
+    if (hasTopLevelFrom(inner)) {
+      if (!hasTopLevelGroupBy(inner) && isCountSelect(inner)) return "never";
+      return "unknown";
+    }
+    return exprNullability(sqlSelectExpr(inner), all, visiting);
+  }
+
+  const call = parseLeadingCall(t);
+  if (call && !call.rest) {
+    const lname = call.name.toLowerCase();
+    const base = lname.split(".").pop() ?? lname;
+    if (base === "exists") return "never";
+    if (base === "coalesce") return coalesceNullability(call.args, all, visiting);
+    const fns = lookupSqlFunctions(all, call.name);
+    if (!fns.length) return "unknown";
+    let seenNull = false;
+    let seenUnknown = false;
+    for (const fn of fns) {
+      const n = functionResultNullability(fn, all, visiting);
+      if (n === "null") seenNull = true;
+      else if (n === "unknown") seenUnknown = true;
+    }
+    if (seenNull) return "null";
+    if (seenUnknown) return "unknown";
+    return "never";
+  }
+
+  return "unknown";
 }
 
 function plpgsqlReturnExprs(body: string): string[] {
@@ -384,30 +454,46 @@ export function functionResultNullability(
   all: Map<string, SqlFunction>,
   visiting: Set<string> = new Set(),
 ): Nullability {
+  let cache = nullCache.get(all);
+  if (!cache) {
+    cache = new Map();
+    nullCache.set(all, cache);
+  }
+  if (!visiting.size && cache.has(fn.signature)) return cache.get(fn.signature)!;
   if (visiting.has(fn.signature)) return "unknown";
   visiting.add(fn.signature);
   try {
     const lang = fn.language;
+    let result: Nullability = "unknown";
     if (lang === "sql" || (!lang && /^\s*SELECT\b/i.test(fn.body))) {
       const body = fn.body.trim().replace(/;\s*$/, "");
-      if (hasTopLevelFrom(body)) return "null";
-      return exprNullability(sqlSelectExpr(body), all, visiting);
-    }
-    if (lang === "plpgsql") {
-      const returns = plpgsqlReturnExprs(fn.body);
-      if (!returns.length) return "unknown";
-      let seenNull = false;
-      let seenUnknown = false;
-      for (const r of returns) {
-        const n = exprNullability(r, all, visiting);
-        if (n === "null") seenNull = true;
-        else if (n === "unknown") seenUnknown = true;
+      if (hasTopLevelFrom(body) && !isBooleanReturn(fn)) {
+        result = "null";
+      } else if (hasTopLevelFrom(body) && isBooleanReturn(fn)) {
+        if (!hasTopLevelGroupBy(body) && isCountSelect(body)) result = "never";
+        else result = "unknown";
+      } else {
+        result = exprNullability(sqlSelectExpr(body), all, visiting);
       }
-      if (seenNull) return "null";
-      if (seenUnknown) return "unknown";
-      return "never";
+    } else if (lang === "plpgsql") {
+      const returns = plpgsqlReturnExprs(fn.body);
+      if (!returns.length) {
+        result = "unknown";
+      } else {
+        let seenNull = false;
+        let seenUnknown = false;
+        for (const r of returns) {
+          const n = exprNullability(r, all, visiting);
+          if (n === "null") seenNull = true;
+          else if (n === "unknown") seenUnknown = true;
+        }
+        if (seenNull) result = "null";
+        else if (seenUnknown) result = "unknown";
+        else result = "never";
+      }
     }
-    return "unknown";
+    cache.set(fn.signature, result);
+    return result;
   } finally {
     visiting.delete(fn.signature);
   }
@@ -419,10 +505,34 @@ export function booleanHelperShownNullable(fn: SqlFunction, all: Map<string, Sql
   return functionResultNullability(fn, all) === "null";
 }
 
-export function conditionNullGuarded(condition: string): boolean {
-  if (/\bCOALESCE\s*\(/i.test(condition) && /\bfalse\b/i.test(condition)) return true;
-  if (/\bIS\s+NOT\s+TRUE\b/i.test(condition)) return true;
-  if (/\bIS\s+DISTINCT\s+FROM\s+true\b/i.test(condition)) return true;
-  if (/\bIS\s+NOT\s+DISTINCT\s+FROM\s+false\b/i.test(condition)) return true;
+function operandLooksGuarded(operand: string): boolean {
+  const t = unwrapSelectCall(operand);
+  if (/\bCOALESCE\s*\(/i.test(t) && /\bfalse\b/i.test(t)) return true;
+  if (/\bIS\s+NOT\s+TRUE\b/i.test(t)) return true;
+  if (/\bIS\s+DISTINCT\s+FROM\s+true\b/i.test(t)) return true;
+  if (/\bIS\s+NOT\s+DISTINCT\s+FROM\s+false\b/i.test(t)) return true;
   return false;
+}
+
+/** True when the AND/OR operand containing `from` is null-guarded. */
+export function operandNullGuarded(condition: string, from: number): boolean {
+  const orParts = splitTopLevelKeyword(condition, "OR");
+  if (orParts.length > 1) {
+    let pos = 0;
+    for (const part of orParts) {
+      const idx = condition.indexOf(part, pos);
+      if (idx <= from && from < idx + part.length) return operandNullGuarded(part, from - idx);
+      pos = idx + part.length;
+    }
+  }
+  const andParts = splitTopLevelKeyword(condition, "AND");
+  if (andParts.length > 1) {
+    let pos = 0;
+    for (const part of andParts) {
+      const idx = condition.indexOf(part, pos);
+      if (idx <= from && from < idx + part.length) return operandNullGuarded(part, from - idx);
+      pos = idx + part.length;
+    }
+  }
+  return operandLooksGuarded(condition);
 }
