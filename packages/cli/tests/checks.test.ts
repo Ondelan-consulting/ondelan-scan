@@ -42,7 +42,6 @@ const STATIC_IDS = [
   "pg-catalog-sql-keywords",
   "nullable-role-deny-list",
   "unbounded-definer-payload",
-  "edge-client-baseline",
   "service-role-storage-authz",
   "silent-secret-read",
 ] as const;

@@ -96,7 +96,7 @@ A test runs this fixture and asserts the README listing count matches a real sca
 | Stripe | Webhook skips `constructEvent` on the raw body, or has no `event.id` dedupe |
 | LLM spend | Provider calls with no auth, rate limit, or daily token cap |
 | Agents | Prompt injection concat/sinks, MCP shell/filesystem, SKILL.md that pipes a download to a shell |
-| Config | `verify_jwt = false` + service key, roles from `user_metadata`, open Firebase rules, typosquat packages, client-supplied role/price/tenant id, service-role Storage before authz, swallowed secret-read errors, `pg_catalog` SQL-keyword calls |
+| Config | `verify_jwt = false` + service key, roles from `user_metadata`, open Firebase rules, typosquat packages, service-role Storage before authz, swallowed secret-read errors, `pg_catalog` SQL-keyword calls |
 | Live DB | `--db` read-only: RLS off, too-broad policies, SECURITY DEFINER, public/listable storage |
 
 List every check:

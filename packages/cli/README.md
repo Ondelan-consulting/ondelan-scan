@@ -24,7 +24,7 @@ Requires Node 20+.
 | Supabase migrations without RLS, or `USING (true)` | [CVE-2025-48757](https://nvd.nist.gov/vuln/detail/CVE-2025-48757) class |
 | `pg_catalog` SQL keywords, nullable role deny lists, unbounded definer payloads | latest migration body / GRANT state |
 | `verify_jwt = false` + service key; roles from `user_metadata` | S6, S8 |
-| Client-supplied role/price/tenant id; service-role Storage before authz; swallowed secret RPCs | request body vs session |
+| Service-role Storage before authz; swallowed secret RPCs | JWT / cron / webhook vs empty secret fallback |
 | Prompt injection gadgets, MCP tool abuse, malicious SKILL.md | OWASP LLM01/02, TrojanPony |
 | Typosquat packages (offline edit distance; `--online` registry 404s) | S18 |
 | `--db` live RLS / storage audit (read-only) | policies that are enabled but too broad |
