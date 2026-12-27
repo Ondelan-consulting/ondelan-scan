@@ -1,0 +1,111 @@
+// Copyright 2026 Ondelan Conseil
+// SPDX-License-Identifier: Apache-2.0
+
+import { describe, expect, it } from "vitest";
+import {
+  isJwtCallable,
+  replaySqlFunctions,
+  type SqlFunction,
+} from "../src/checks/_shared/sql-functions.js";
+import type { IndexedFile } from "../src/walk.js";
+
+function sqlFiles(migrations: Record<string, string>): IndexedFile[] {
+  return Object.entries(migrations).map(([name, content]) => ({
+    absPath: `/tmp/supabase/migrations/${name}`,
+    relPath: `supabase/migrations/${name}`,
+    kind: "migration" as const,
+    content,
+  }));
+}
+
+function fn(map: Map<string, SqlFunction>, name: string): SqlFunction | undefined {
+  for (const f of map.values()) {
+    if (f.name === name) return f;
+  }
+  return undefined;
+}
+
+describe("replaySqlFunctions last-CREATE-wins", () => {
+  it("keeps the latest body and accumulated grants", () => {
+    const files = sqlFiles({
+      "001.sql": `
+CREATE OR REPLACE FUNCTION public.save_item(p_id uuid, p_payload jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $$
+BEGIN
+  INSERT INTO public.items (id, payload) VALUES (p_id, p_payload);
+  RETURN jsonb_build_object('ok', true);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.save_item(uuid, jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.save_item(uuid, jsonb) TO authenticated;
+`,
+      "002.sql": `
+CREATE OR REPLACE FUNCTION public.save_item(p_id uuid, p_payload jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path = ''
+AS $$
+BEGIN
+  IF octet_length(p_payload::text) > 10 THEN
+    RETURN jsonb_build_object('ok', false);
+  END IF;
+  INSERT INTO public.items (id, payload) VALUES (p_id, p_payload);
+  RETURN jsonb_build_object('ok', true);
+END;
+$$;
+REVOKE ALL ON FUNCTION public.save_item(uuid, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.save_item(uuid, jsonb) TO service_role;
+`,
+    });
+    const map = replaySqlFunctions(files);
+    const save = fn(map, "save_item");
+    expect(save).toBeTruthy();
+    expect(save!.body).toMatch(/octet_length/);
+    expect(save!.securityDefiner).toBe(true);
+    expect(isJwtCallable(save!)).toBe(false);
+    expect(save!.grants.has("service_role")).toBe(true);
+    expect(save!.grants.has("authenticated")).toBe(false);
+    expect(save!.args.some((a) => a.name === "p_payload" && a.type === "jsonb")).toBe(true);
+  });
+
+  it("ignores comments, tests, and seed files", () => {
+    const files: IndexedFile[] = [
+      ...sqlFiles({
+        "001.sql": `
+-- pg_catalog.coalesce(a, b)
+CREATE OR REPLACE FUNCTION public.ok_fn()
+RETURNS text LANGUAGE sql SECURITY DEFINER SET search_path = ''
+AS $$ SELECT COALESCE('a', 'b'); $$;
+`,
+      }),
+      {
+        absPath: "/tmp/supabase/tests/bad.sql",
+        relPath: "supabase/tests/bad.sql",
+        kind: "other",
+        content: `CREATE FUNCTION public.bad() RETURNS text LANGUAGE sql AS $$ SELECT pg_catalog.coalesce('a','b'); $$;`,
+      },
+      {
+        absPath: "/tmp/supabase/seed.sql",
+        relPath: "supabase/seed.sql",
+        kind: "other",
+        content: `CREATE FUNCTION public.seed_fn() RETURNS text LANGUAGE sql AS $$ SELECT pg_catalog.coalesce('a','b'); $$;`,
+      },
+    ];
+    const map = replaySqlFunctions(files);
+    expect(fn(map, "ok_fn")?.body).toMatch(/COALESCE/);
+    expect(fn(map, "ok_fn")?.body).not.toMatch(/pg_catalog\.coalesce/);
+    expect(fn(map, "bad")).toBeUndefined();
+    expect(fn(map, "seed_fn")).toBeUndefined();
+  });
+
+  it("drops a function so a later CREATE is a new object", () => {
+    const files = sqlFiles({
+      "001.sql": `
+CREATE FUNCTION public.tmp_fn() RETURNS void LANGUAGE sql AS $$ SELECT 1; $$;
+GRANT EXECUTE ON FUNCTION public.tmp_fn() TO authenticated;
+`,
+      "002.sql": `DROP FUNCTION public.tmp_fn();`,
+    });
+    const map = replaySqlFunctions(files);
+    expect(fn(map, "tmp_fn")).toBeUndefined();
+  });
+});

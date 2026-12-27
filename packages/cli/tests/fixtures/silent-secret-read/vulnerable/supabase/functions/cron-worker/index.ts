@@ -1,0 +1,10 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js";
+
+Deno.serve(async (req) => {
+  const admin = createClient(Deno.env.get("URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const presented = req.headers.get("x-cron-secret") ?? "";
+  const { data } = await admin.rpc("app_cron_expected_secret");
+  const secret = data ?? "";
+  if (presented !== secret) return new Response("unauthorized", { status: 401 });
+  return new Response(JSON.stringify({ ok: true }));
+});

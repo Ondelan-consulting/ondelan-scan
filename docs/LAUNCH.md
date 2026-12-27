@@ -127,8 +127,8 @@ Then publish with one tag (do not `npm publish` from a laptop once trusted publi
 ```bash
 git checkout main
 git pull
-git tag mcp-v0.2.3
-git push origin mcp-v0.2.3
+git tag mcp-v0.2.4
+git push origin mcp-v0.2.4
 ```
 
 `.github/workflows/release-mcp.yml` runs `npm publish --workspace=ondelan-scan-mcp --access public --provenance`. The tag `mcp-vX.Y.Z` must match `packages/mcp/package.json` version `X.Y.Z`. **Do not publish from this agent.** Jean publishes.

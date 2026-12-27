@@ -24,6 +24,55 @@ export function has(content: string, re: RegExp): boolean {
   return re.test(content);
 }
 
+/**
+ * Replace comments with spaces (newlines kept) so regex indexes still map to
+ * the original source. JSDoc examples must not trigger detectors.
+ */
+export function blankCodeComments(src: string): string {
+  const out: string[] = [];
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    const n = src[i + 1];
+    if (c === "/" && n === "/") {
+      const nl = src.indexOf("\n", i);
+      const end = nl === -1 ? src.length : nl;
+      out.push(" ".repeat(end - i));
+      i = end;
+      continue;
+    }
+    if (c === "/" && n === "*") {
+      const end = src.indexOf("*/", i + 2);
+      const close = end === -1 ? src.length : end + 2;
+      const block = src.slice(i, close);
+      out.push(block.replace(/[^\n]/g, " "));
+      i = close;
+      continue;
+    }
+    if (c === "'" || c === "\"" || c === "`") {
+      const q = c;
+      let j = i + 1;
+      while (j < src.length) {
+        if (src[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (src[j] === q) {
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      out.push(src.slice(i, j));
+      i = j;
+      continue;
+    }
+    out.push(c ?? "");
+    i += 1;
+  }
+  return out.join("");
+}
+
 /** Strip line and block comments. Strings are left intact enough for detectors. */
 export function stripCodeComments(src: string): string {
   let out = "";
