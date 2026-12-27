@@ -3,6 +3,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  PG_CATALOG_SQL_KEYWORDS,
   isJwtCallable,
   replaySqlFunctions,
   type SqlFunction,
@@ -95,6 +96,34 @@ AS $$ SELECT COALESCE('a', 'b'); $$;
     expect(fn(map, "ok_fn")?.body).not.toMatch(/pg_catalog\.coalesce/);
     expect(fn(map, "bad")).toBeUndefined();
     expect(fn(map, "seed_fn")).toBeUndefined();
+  });
+
+  it("treats CREATE as GRANT EXECUTE TO PUBLIC, PostgREST-reachable on public", () => {
+    const files = sqlFiles({
+      "001.sql": `
+CREATE FUNCTION public.open_fn() RETURNS void LANGUAGE sql AS $$ SELECT 1; $$;
+CREATE FUNCTION private.helper() RETURNS void LANGUAGE sql AS $$ SELECT 1; $$;
+`,
+    });
+    const map = replaySqlFunctions(files);
+    expect(isJwtCallable(fn(map, "open_fn")!)).toBe(true);
+    expect(isJwtCallable(fn(map, "helper")!)).toBe(false);
+    expect(fn(map, "open_fn")!.grants.has("public")).toBe(true);
+  });
+
+  it("matches spaced and quoted pg_catalog SQL-keyword calls", () => {
+    const samples = [
+      `pg_catalog.coalesce(`,
+      `pg_catalog . coalesce (`,
+      `pg_catalog."nullif"(`,
+      `"pg_catalog" . "greatest" (`,
+    ];
+    for (const s of samples) {
+      PG_CATALOG_SQL_KEYWORDS.lastIndex = 0;
+      expect(PG_CATALOG_SQL_KEYWORDS.test(s), s).toBe(true);
+    }
+    PG_CATALOG_SQL_KEYWORDS.lastIndex = 0;
+    expect(PG_CATALOG_SQL_KEYWORDS.test("COALESCE(a, b)")).toBe(false);
   });
 
   it("drops a function so a later CREATE is a new object", () => {

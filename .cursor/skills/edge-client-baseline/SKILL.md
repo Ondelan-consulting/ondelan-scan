@@ -1,9 +1,9 @@
 ---
 name: ondelan-edge-client-baseline
-description: Find Edge Functions that compare model or document output to body.eventDate / body.guestCount (or similar) instead of loading those facts under the caller JWT. Owner's repo only.
+description: Find HTTP handlers that use a client-supplied role, plan, price/amount/credits, or owner/tenant/org id in an authorization or billing decision. Owner's repo only.
 ---
 
-# Client-supplied comparison baseline in Edge Functions
+# Client-supplied role, price, or tenant id in a server decision
 
 Scan **only a project the user owns**.
 
@@ -11,27 +11,30 @@ Scan **only a project the user owns**.
 
 1. Run `npx ondelan-scan --path .`
 2. Read findings from `edge-client-baseline`.
-3. `body.eventDate` (or guest count / curfew) used as the mismatch baseline with no `from(...).select(...)` load.
+3. Request body `role` / `amount` / `ownerId` (and similar) used in `if` / comparisons / writes without loading those fields under the caller session.
 
 ## Remediation
 
-- After JWT authz, read event facts with the user client (RLS).
-- Compare extracted output to that baseline. Ignore client-supplied copies of those fields.
+- Ignore client-supplied role, price, and owner/tenant id.
+- Read those fields with the user-scoped client after auth.
 
 ## Examples
 
 Vulnerable:
 
 ```ts
-const extracted = extractEventDate(text);
-const mismatch = extracted !== body.eventDate;
+const body = await req.json();
+if (body.role === "admin") {
+  await db.from("orders").insert({ amount: body.amount, owner_id: body.ownerId });
+}
 ```
 
 Does not match:
 
 ```ts
-const loaded = await userClient.from("events").select("event_date").eq("id", body.eventId).maybeSingle();
-const mismatch = extracted !== loaded.data?.event_date;
+const { data: user } = await userClient.auth.getUser();
+const member = await userClient.from("org_members").select("role").eq("user_id", user.id).maybeSingle();
+if (member.data?.role !== "admin") return new Response("forbidden", { status: 403 });
 ```
 
 CTA: https://ondelan.com/security-review/

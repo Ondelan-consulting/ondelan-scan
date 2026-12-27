@@ -1,6 +1,6 @@
 ---
 name: ondelan-unbounded-definer-payload
-description: Find JWT-callable SECURITY DEFINER write functions whose jsonb/text[] payload argument has no octet_length or array-length bound. Owner's repo only.
+description: Find JWT-callable SECURITY DEFINER write functions whose jsonb/text[] payload argument is written with no length, pg_column_size, jsonb_typeof allowlist, validating helper, or table CHECK bound. Owner's repo only.
 ---
 
 # Unbounded jsonb/text[] on JWT-callable SECURITY DEFINER writes
@@ -11,11 +11,11 @@ Scan **only a project the user owns**.
 
 1. Run `npx ondelan-scan --path .`
 2. Read findings from `unbounded-definer-payload`.
-3. Latest definition is SECURITY DEFINER, granted to `authenticated`/`anon`/`public`, writes rows, takes a payload-like `jsonb` or `text[]` argument, and has no `octet_length` / `jsonb_array_length` / `cardinality` check.
+3. Latest definition is SECURITY DEFINER, callable by `authenticated` / `anon` / PUBLIC on `public`, writes a payload-like `jsonb` or `text[]` argument, and has no bound.
 
 ## Remediation
 
-- Bound `octet_length(p_payload::text)` (and array length) before INSERT/UPDATE.
+- Bound `length(p_payload::text)` (or `pg_column_size` / a validating helper / a column CHECK) before INSERT/UPDATE.
 - Keep EXECUTE off `anon` unless the RPC is truly public.
 
 ## Examples
@@ -29,7 +29,7 @@ INSERT INTO public.items (id, payload) VALUES (p_id, p_payload);
 Does not match:
 
 ```sql
-IF octet_length(p_payload::text) > 65536 THEN
+IF length(p_payload::text) > 65536 THEN
   RETURN jsonb_build_object('ok', false, 'code', 'too_large');
 END IF;
 ```

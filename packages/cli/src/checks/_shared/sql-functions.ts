@@ -12,8 +12,6 @@ import { extractBalanced, stripSqlComments } from "./sql.js";
  * removes the signature. Comments, tests, docs, and seed files are ignored.
  */
 
-const JWT_ROLES = new Set(["authenticated", "anon", "public"]);
-
 export interface SqlArg {
   name: string;
   type: string;
@@ -266,7 +264,8 @@ export function replaySqlFunctions(files: IndexedFile[]): Map<string, SqlFunctio
           existing.createIndex = parsed.createIndex;
           existing.evidence = parsed.evidence;
         } else {
-          bySig.set(parsed.signature, { ...parsed, grants: new Set() });
+          // Postgres grants EXECUTE to PUBLIC on CREATE. CREATE OR REPLACE keeps ACLs.
+          bySig.set(parsed.signature, { ...parsed, grants: new Set(["public"]) });
           rememberName(parsed);
         }
         continue;
@@ -376,17 +375,35 @@ function parseCreateFunction(
 }
 
 export function isJwtCallable(fn: SqlFunction): boolean {
-  for (const role of fn.grants) {
-    if (JWT_ROLES.has(role)) return true;
-  }
+  if (fn.grants.has("anon") || fn.grants.has("authenticated")) return true;
+  // Implicit PUBLIC EXECUTE is PostgREST-reachable on the public schema.
+  // Other schemas stay quiet unless they were granted to anon/authenticated.
+  if (fn.grants.has("public") && fn.schema === "public") return true;
   return false;
 }
 
-/** SQL keywords that are not pg_catalog functions under search_path = ''. */
-export const PG_CATALOG_SQL_KEYWORDS = /\bpg_catalog\.(coalesce|nullif|greatest|least)\s*\(/gi;
+export function evidenceInFunction(fn: SqlFunction, pattern: RegExp): string {
+  pattern.lastIndex = 0;
+  const inBody = pattern.exec(fn.body);
+  if (inBody) {
+    const from = Math.max(0, fn.createIndex);
+    const inFile = fn.file.content.indexOf(inBody[0], from);
+    if (inFile >= 0) return evidence(fn.file, inFile);
+    const anywhere = fn.file.content.indexOf(inBody[0]);
+    if (anywhere >= 0) return evidence(fn.file, anywhere);
+  }
+  pattern.lastIndex = 0;
+  const inFile = pattern.exec(fn.file.content);
+  if (inFile) return evidence(fn.file, inFile.index);
+  return fn.evidence;
+}
+
+/** COALESCE/NULLIF/GREATEST/LEAST are SQL keywords, not pg_catalog functions. */
+export const PG_CATALOG_SQL_KEYWORDS =
+  /(?:(?<![A-Za-z0-9_])(?:pg_catalog|"pg_catalog"))\s*\.\s*(?:coalesce|nullif|greatest|least|"coalesce"|"nullif"|"greatest"|"least")\s*\(/gi;
 
 export const ROLE_HELPER =
-  /\b(?:[a-zA-Z_][\w]*\.)?(?:current_user_[\w]*role|[\w]*event_role|[\w]*org_role|[\w]*user_role)\s*\(/gi;
+  /\b(?:[a-zA-Z_][\w]*\.)?(?:current_user_[\w]*role|get_role|auth_role|user_role|my_role|jwt_role|member_role|org_role|app_role|[\w]+_user_role|[\w]+_org_role)\s*\(/gi;
 
 export const DENY_VOCAB =
   /\bforbidden\b|\bnot_found\b|\bnot[ _]authorized\b|\braise\s+exception\b|\breturn\s+false\b|\breturn\s+pg_catalog\.jsonb_build_object\s*\(\s*'ok'\s*,\s*false|\breturn\s+jsonb_build_object\s*\(\s*'ok'\s*,\s*false/i;
@@ -432,11 +449,89 @@ export function matchingParen(src: string, openIndex: number): number {
 }
 
 export const PAYLOAD_ARG_NAME =
-  /^(?:p_)?(payload|data|body|json|patch|input|rows|items|chips|notes|content|attrs|metadata|settings|config|changes|draft|snapshot|blob|document|details|properties)$/i;
+  /^(?:p_)?(payload|data|body|json|patch|input|rows|items|notes|content|attrs|metadata|settings|config|changes|draft|snapshot|blob|document|details|properties)$/i;
 
 export const JSONISH_TYPE = /^(jsonb|json|text\[\]|_text|varchar\[\]|_varchar|text array)$/i;
 
 export const WRITE_SQL = /\b(INSERT\s+INTO|UPDATE\s+\S+\s+SET|DELETE\s+FROM)\b/i;
 
 export const SIZE_BOUND =
-  /\boctet_length\s*\(|\bpg_catalog\.octet_length\s*\(|\bjsonb_array_length\s*\(|\bcardinality\s*\(|\barray_length\s*\(|\bchar_length\s*\(|\bpg_catalog\.array_length\s*\(/i;
+  /\b(?:octet_length|char_length|character_length|length|pg_column_size|jsonb_array_length|cardinality|array_length|pg_catalog\.(?:octet_length|char_length|length|pg_column_size|array_length))\s*\(/i;
+
+export function argIsWritten(body: string, argName: string): boolean {
+  if (!argName) return false;
+  const name = argName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(
+    `(?:INSERT\\s+INTO[\\s\\S]{0,500}\\b${name}\\b|UPDATE\\s+[\\s\\S]{0,300}SET[\\s\\S]{0,300}\\b${name}\\b)`,
+    "i",
+  );
+  return re.test(body);
+}
+
+export function hasPayloadBound(body: string, argName: string): boolean {
+  if (SIZE_BOUND.test(body)) return true;
+  const name = argName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const typeofRe = new RegExp(`jsonb_typeof\\s*\\(\\s*${name}\\s*\\)`, "i");
+  const allow = new RegExp(
+    `(?:\\?&|\\?\\||jsonb_object_keys|jsonb_each|\\s-\\s*'[^']+')`,
+    "i",
+  );
+  if (typeofRe.test(body) && allow.test(body)) return true;
+  const helper = new RegExp(
+    `\\b(?:validate|assert|check|guard|sanitize)[_A-Z]\\w*\\s*\\(\\s*${name}\\b`,
+    "i",
+  );
+  return helper.test(body);
+}
+
+export function tableColumnHasSizeCheck(
+  files: IndexedFile[],
+  table: string,
+  column: string,
+): boolean {
+  const t = table.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const c = column.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp(
+    `CREATE\\s+TABLE[\\s\\S]{0,80}\\b${t}\\b[\\s\\S]{0,4000}?\\b${c}\\b[\\s\\S]{0,400}CHECK\\s*\\([\\s\\S]{0,200}(?:octet_length|char_length|character_length|length|pg_column_size)\\s*\\(`,
+    "i",
+  );
+  const tableCheck = new RegExp(
+    `CREATE\\s+TABLE[\\s\\S]{0,80}\\b${t}\\b[\\s\\S]{0,4000}?CHECK\\s*\\([\\s\\S]{0,200}(?:octet_length|char_length|length|pg_column_size)\\s*\\(\\s*(?:${c}|${t}\\.${c})`,
+    "i",
+  );
+  for (const file of sqlSourceFiles(files)) {
+    const sql = stripSqlComments(file.content);
+    if (re.test(sql) || tableCheck.test(sql)) return true;
+  }
+  return false;
+}
+
+export function writtenPayloadTarget(
+  body: string,
+  argName: string,
+): { table: string; column: string } | undefined {
+  if (!argName) return undefined;
+  const name = argName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const insert = new RegExp(
+    `INSERT\\s+INTO\\s+((?:[a-zA-Z_][\\w]*\\.)?[a-zA-Z_][\\w]*)\\s*\\(([^)]+)\\)[\\s\\S]{0,200}VALUES\\s*\\(([^)]*\\b${name}\\b[^)]*)\\)`,
+    "i",
+  ).exec(body);
+  if (insert) {
+    const cols = insert[2]!.split(",").map((s) => s.trim().replace(/"/g, "").toLowerCase());
+    const vals = insert[3]!.split(",").map((s) => s.trim().toLowerCase());
+    const idx = vals.findIndex((v) => v === argName.toLowerCase() || v.endsWith(`.${argName.toLowerCase()}`));
+    const column = idx >= 0 ? cols[idx] : undefined;
+    if (column) return { table: insert[1]!.replace(/"/g, "").toLowerCase(), column };
+  }
+  const update = new RegExp(
+    `UPDATE\\s+((?:[a-zA-Z_][\\w]*\\.)?[a-zA-Z_][\\w]*)\\s+SET\\s+([a-zA-Z_][\\w]*)\\s*=\\s*${name}\\b`,
+    "i",
+  ).exec(body);
+  if (update) {
+    return {
+      table: update[1]!.replace(/"/g, "").toLowerCase(),
+      column: update[2]!.toLowerCase(),
+    };
+  }
+  return undefined;
+}

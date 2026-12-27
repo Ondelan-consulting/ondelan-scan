@@ -201,3 +201,79 @@ export const STRIPE_IDEMPOTENCY =
 
 export const RAW_BODY =
   /\.text\s*\(\s*\)|rawBody|getRawBody|buffer\s*\(\s*req|req\.body\b/;
+
+export function matchingPair(src: string, openIndex: number): number {
+  const open = src[openIndex];
+  const close = open === "(" ? ")" : open === "{" ? "}" : open === "[" ? "]" : "";
+  if (!close) return -1;
+  let depth = 0;
+  let inS = false;
+  let inD = false;
+  let inT = false;
+  for (let i = openIndex; i < src.length; i++) {
+    const c = src[i];
+    if (inS) {
+      if (c === "\\") {
+        i += 1;
+        continue;
+      }
+      if (c === "'") inS = false;
+      continue;
+    }
+    if (inD) {
+      if (c === "\\") {
+        i += 1;
+        continue;
+      }
+      if (c === '"') inD = false;
+      continue;
+    }
+    if (inT) {
+      if (c === "\\") {
+        i += 1;
+        continue;
+      }
+      if (c === "`") inT = false;
+      continue;
+    }
+    if (c === "'") {
+      inS = true;
+      continue;
+    }
+    if (c === '"') {
+      inD = true;
+      continue;
+    }
+    if (c === "`") {
+      inT = true;
+      continue;
+    }
+    if (c === open) depth += 1;
+    else if (c === close) {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/** Span of the HTTP handler body (Deno.serve callback or exported GET/POST/...). */
+export function handlerSpan(src: string): { start: number; end: number } | undefined {
+  const starts = [
+    /Deno\.serve\s*\(/,
+    /export\s+async\s+function\s+(?:GET|POST|PUT|PATCH|DELETE)\b/,
+    /export\s+function\s+(?:GET|POST|PUT|PATCH|DELETE)\b/,
+    /export\s+const\s+(?:GET|POST|PUT|PATCH|DELETE)\s*=/,
+  ];
+  let hit = -1;
+  for (const re of starts) {
+    const idx = src.search(re);
+    if (idx >= 0 && (hit < 0 || idx < hit)) hit = idx;
+  }
+  if (hit < 0) return undefined;
+  const brace = src.indexOf("{", hit);
+  if (brace < 0) return undefined;
+  const end = matchingPair(src, brace);
+  if (end < 0) return undefined;
+  return { start: brace, end };
+}

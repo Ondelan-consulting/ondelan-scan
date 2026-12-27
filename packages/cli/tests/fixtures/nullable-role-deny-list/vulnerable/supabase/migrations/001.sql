@@ -5,7 +5,7 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-  IF public.current_user_org_role(p_org) NOT IN ('owner', 'admin') THEN
+  IF public.get_role(p_org) NOT IN ('owner', 'admin') THEN
     RETURN jsonb_build_object('ok', false, 'code', 'forbidden');
   END IF;
   INSERT INTO public.items (org_id, published) VALUES (p_org, true);
@@ -16,20 +16,23 @@ $$;
 REVOKE ALL ON FUNCTION public.publish_item(uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.publish_item(uuid) TO authenticated;
 
-CREATE OR REPLACE FUNCTION public.export_item(p_id uuid)
+CREATE OR REPLACE FUNCTION public.archive_item(p_org uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
+DECLARE
+  v_role text;
 BEGIN
-  IF public.current_user_event_role(p_id) IN ('viewer', 'guest') THEN
-    RETURN jsonb_build_object('ok', false, 'code', 'forbidden');
+  v_role := public.user_role(p_org);
+  IF NOT (v_role IN ('owner', 'admin')) THEN
+    RAISE EXCEPTION 'forbidden';
   END IF;
-  INSERT INTO public.items (id) VALUES (p_id);
+  UPDATE public.items SET archived = true WHERE org_id = p_org;
   RETURN jsonb_build_object('ok', true);
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.export_item(uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.export_item(uuid) TO authenticated;
+REVOKE ALL ON FUNCTION public.archive_item(uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.archive_item(uuid) TO authenticated;

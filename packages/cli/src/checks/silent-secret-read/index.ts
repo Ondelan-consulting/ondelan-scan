@@ -10,10 +10,31 @@ const SECRET_RPC =
   /\.rpc\s*\(\s*['"]([^'"]*(?:secret|vault)[^'"]*)['"]/gi;
 
 const EMPTY_FALLBACK =
-  /\?\?\s*['"]['"]|\|\|\s*['"]['"]|typeof\s+\w+\s*===\s*['"]string['"]\s*\?\s*\w+\s*:\s*['"]['"]/;
+  /\?\?\s*['"]['"]|\|\|\s*['"]['"]/;
 
-const HANDLED =
-  /\.error\b|secretError|secret_read_failed|secret_read|resolve\w*Secret|status:\s*503|['"]request_failed['"]/;
+function destructureErrorAlias(before: string): string | undefined {
+  const brace = before.lastIndexOf("{");
+  if (brace < 0) return undefined;
+  const inner = before.slice(brace);
+  const aliased = /\berror\s*:\s*([A-Za-z_][\w]*)/.exec(inner);
+  if (aliased?.[1]) return aliased[1];
+  if (/\berror\b/.test(inner)) return "error";
+  return undefined;
+}
+
+function errorChecked(after: string, alias: string | undefined, window: string): boolean {
+  if (/\.error\b/.test(after) && /\bif\s*\(|throw\b|return\b|status:\s*5\d\d/.test(after)) {
+    return true;
+  }
+  if (alias) {
+    const ident = alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (new RegExp(`\\bif\\s*\\(\\s*${ident}\\b`).test(after)) return true;
+    if (new RegExp(`\\b${ident}\\s*&&`).test(after)) return true;
+    if (new RegExp(`throw[\\s\\S]{0,80}\\b${ident}\\b`).test(after)) return true;
+  }
+  if (/\.error\b/.test(window) && /\bif\s*\(/.test(window)) return true;
+  return false;
+}
 
 const check: Check = {
   meta: {
@@ -21,9 +42,9 @@ const check: Check = {
     skill: "silent-secret-read",
     title: "Secret RPC error ignored and execution continues",
     severity: "medium",
-    category: "unauthenticated-routes",
+    category: "checklist",
     description:
-      "Edge/server code that calls a vault or *secret* RPC, ignores error, and continues with data ?? '' or an empty-string fallback.",
+      "Edge/server code that calls a vault or *secret* RPC, ignores error, and continues with an empty-string fallback (`data ?? ''`).",
     modes: ["static"],
     references: [
       {
@@ -47,20 +68,19 @@ const check: Check = {
       SECRET_RPC.lastIndex = 0;
       let m: RegExpExecArray | null;
       while ((m = SECRET_RPC.exec(src)) !== null) {
-        const windowStart = Math.max(0, m.index - 120);
-        const window = src.slice(windowStart, m.index + 420);
-        const rpcSlice = src.slice(m.index, m.index + 420);
-        if (HANDLED.test(rpcSlice)) continue;
-        const destructure = /\{\s*data\b/.test(src.slice(windowStart, m.index));
-        const empty = EMPTY_FALLBACK.test(window);
-        if (!destructure && !empty) continue;
-        if (!empty && /,\s*error\b/.test(src.slice(windowStart, m.index))) continue;
+        const windowStart = Math.max(0, m.index - 160);
+        const window = src.slice(windowStart, m.index + 480);
+        const before = src.slice(windowStart, m.index);
+        const after = src.slice(m.index, m.index + 480);
+        if (!EMPTY_FALLBACK.test(window)) continue;
+        const alias = destructureErrorAlias(before);
+        if (errorChecked(after, alias, window)) continue;
         findings.push(
           finding(check.meta, {
             title: `Secret RPC ${m[1]} continues after an ignored error`,
             evidence: evidence(file, m.index),
-            message: `${rel} calls ${m[1]} and continues with an empty fallback without checking error. A failed secret read should 503 (or throw) and must not proceed as if the secret were blank.`,
-            fix: "Check error from the secret RPC. On failure log a status-only metric and return 503. Do not continue with data ?? ''. Suggested, unreviewed.",
+            message: `${rel} calls ${m[1]} and continues with an empty-string fallback without checking the RPC error. A failed secret read should fail closed (throw or 5xx), not proceed as if the secret were blank.`,
+            fix: "Destructure error (or an alias) from the secret RPC and return 5xx or throw on failure. Do not continue with data ?? ''. Suggested, unreviewed.",
           }),
         );
         break;

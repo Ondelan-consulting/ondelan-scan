@@ -5,7 +5,7 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-  -- Historical body used pg_catalog.coalesce(p_note, '') and crashed.
+  -- Historical body used a qualified keyword and crashed.
   INSERT INTO public.items (id, note)
   VALUES (p_id, pg_catalog.coalesce(p_note, ''));
   RETURN jsonb_build_object('ok', true);

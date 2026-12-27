@@ -11,27 +11,27 @@ Scan **only a project the user owns**.
 
 1. Run `npx ondelan-scan --path .`
 2. Read findings from `silent-secret-read`.
-3. `rpc('...secret...')` with `{ data }` (no error check) and `data ?? ''`, then continue.
+3. `rpc('...secret...')` or `rpc('...vault...')` with `data ?? ''` / `|| ''` and no check of `error` (including an aliased binding).
 
 ## Remediation
 
-- Check `error` from the secret RPC.
-- On failure return 503 (or throw) and emit a status-only log/metric. Never proceed with a blank secret.
+- Destructure `error` (or an alias) from the secret RPC.
+- On failure return 5xx or throw. Never proceed with a blank secret.
 
 ## Examples
 
 Vulnerable:
 
 ```ts
-const { data } = await admin.rpc("app_cron_expected_secret");
+const { data } = await admin.rpc("app_vault_secret");
 const secret = data ?? "";
 ```
 
 Does not match:
 
 ```ts
-const { data, error } = await admin.rpc("app_cron_expected_secret");
-if (error) return new Response(JSON.stringify({ error: "request_failed" }), { status: 503 });
+const { data, error: err } = await admin.rpc("app_vault_secret");
+if (err) return new Response("unavailable", { status: 503 });
 ```
 
 CTA: https://ondelan.com/security-review/

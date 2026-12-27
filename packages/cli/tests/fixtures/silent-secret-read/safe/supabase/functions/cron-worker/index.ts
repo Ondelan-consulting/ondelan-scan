@@ -5,11 +5,11 @@ Deno.serve(async (req) => {
   const presented = req.headers.get("x-cron-secret") ?? "";
   /**
    * Bad pattern (must not match in comments):
-   * const { data } = await admin.rpc("app_cron_expected_secret");
+   * const { data } = await admin.rpc("app_vault_secret");
    * const secret = data ?? "";
    */
-  const { data, error } = await admin.rpc("app_cron_expected_secret");
-  if (error) return new Response(JSON.stringify({ error: "request_failed" }), { status: 503 });
+  const { data, error: err } = await admin.rpc("app_vault_secret");
+  if (err) return new Response("unavailable", { status: 503 });
   const secret = typeof data === "string" ? data : "";
   if (!presented || !secret || presented !== secret) {
     return new Response("unauthorized", { status: 401 });
