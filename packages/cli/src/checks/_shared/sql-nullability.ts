@@ -459,7 +459,7 @@ export function functionResultNullability(
     cache = new Map();
     nullCache.set(all, cache);
   }
-  if (!visiting.size && cache.has(fn.signature)) return cache.get(fn.signature)!;
+  if (cache.has(fn.signature)) return cache.get(fn.signature)!;
   if (visiting.has(fn.signature)) return "unknown";
   visiting.add(fn.signature);
   try {

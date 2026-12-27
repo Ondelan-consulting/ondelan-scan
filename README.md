@@ -148,7 +148,7 @@ Every finding has severity, evidence (`file:line` or table/policy), why it matte
 To record an accepted finding, give a reason (the item still appears under **suppressed**; it is not a pass):
 
 - Path glob: `.ondelan-scanignore` with `# reason: ...` on the previous line, or `glob # reason: ...`. A matching path is omitted from **every** check (the file is not scanned). Use this for generated trees or vendor dirs, not for one finding in a live source file.
-- One line: `ondelan-ignore <check-id> -- reason: ...` on that line or the previous line. Prefer this for a historical `DROP TABLE` (check `destructive-prod`) or an intended public Edge handler (`edge-verify-jwt` / `unauthenticated-routes`).
+- One line: `ondelan-ignore <check-id> -- reason: ...` on that line or the previous line (SQL: `-- ondelan-ignore ...`; JS/TS: `// ondelan-ignore ...`). This is the only per-check suppression, and it has to live in the source. Adding it to an already-applied migration means editing that migration. There is no sidecar or baseline file that suppresses one check on one path while still scanning the file for other checks. `--skip <id>` turns the check off for the whole run.
 
 Do not use either form to hide a live fail-open.
 

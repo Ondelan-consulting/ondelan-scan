@@ -463,6 +463,8 @@ describe("LEA-37 CLI grouping, --json write, --help", () => {
     expect(help).toMatch(/\.ondelan-scanignore/);
     expect(help).toMatch(/ondelan-ignore/);
     expect(help).toMatch(/reason:/);
+    expect(help).toMatch(/-- ondelan-ignore destructive-prod/);
+    expect(help).not.toMatch(/# ondelan-ignore destructive-prod/);
     expect(parseArgs(["--json"], {}).jsonExplicit).toBe(true);
     expect(parseArgs(["--format", "json"], {}).jsonExplicit).toBe(false);
   });

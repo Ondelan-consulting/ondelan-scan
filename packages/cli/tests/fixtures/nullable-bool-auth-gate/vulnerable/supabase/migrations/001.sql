@@ -149,3 +149,33 @@ BEGIN
   END IF;
 END;
 $$;
+
+CREATE OR REPLACE FUNCTION public.case_item(p_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_label text;
+BEGIN
+  IF NOT public.auth_can_write_item(p_id) THEN
+    v_label := CASE WHEN p_id IS NULL THEN 'missing' ELSE 'present' END;
+    RAISE EXCEPTION 'not_found';
+  END IF;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.lock_item(p_id uuid)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF NOT public.auth_can_write_item(p_id) THEN
+    PERFORM 1 FROM public.items WHERE id = p_id FOR UPDATE;
+    RAISE EXCEPTION 'not_found';
+  END IF;
+END;
+$$;

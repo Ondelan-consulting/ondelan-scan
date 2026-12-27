@@ -142,16 +142,16 @@ export function stripSqlComments(sql: string): string {
   return out;
 }
 
-/** Exposed schemas from config.toml or pgrst.db_schemas. Undefined when not configured in-repo. */
-export function explicitExposedSchemas(files: IndexedFile[]): Set<string> | undefined {
+function configTomlSchemas(files: IndexedFile[]): string[] | undefined {
   const cfg = files.find((f) => /(^|\/)supabase\/config\.toml$/i.test(f.relPath.replace(/\\/g, "/")));
-  if (cfg) {
-    const m = /(?:^|\n)\s*schemas\s*=\s*\[([^\]]*)\]/i.exec(cfg.content);
-    if (m?.[1]) {
-      const names = [...m[1].matchAll(/["']([^"']+)["']/g)].map((x) => x[1]!.toLowerCase());
-      if (names.length) return new Set(names);
-    }
-  }
+  if (!cfg) return undefined;
+  const m = /(?:^|\n)\s*schemas\s*=\s*\[([^\]]*)\]/i.exec(cfg.content);
+  if (!m?.[1]) return undefined;
+  const names = [...m[1].matchAll(/["']([^"']+)["']/g)].map((x) => x[1]!.toLowerCase());
+  return names.length ? names : undefined;
+}
+
+function pgrstDbSchemas(files: IndexedFile[]): Set<string> {
   const found = new Set<string>();
   for (const file of files) {
     if (!file.relPath.replace(/\\/g, "/").endsWith(".sql")) continue;
@@ -164,20 +164,93 @@ export function explicitExposedSchemas(files: IndexedFile[]): Set<string> | unde
       }
     }
   }
-  return found.size ? found : undefined;
+  return found;
 }
 
+/** config.toml `schemas` only (or the PostgREST default). Used by RLS and other checks. */
 export function exposedSchemas(files: IndexedFile[]): Set<string> {
-  return explicitExposedSchemas(files) ?? new Set(DEFAULT_EXPOSED);
+  const names = configTomlSchemas(files);
+  if (names?.length) return new Set(names);
+  return new Set(DEFAULT_EXPOSED);
 }
 
-const JWT_ROLES = new Set(["anon", "authenticated"]);
+/**
+ * Schemas PostgREST is configured to expose, for view severity only.
+ * Union of config.toml `schemas` and `pgrst.db_schemas`. Undefined when neither is set.
+ */
+export function viewExposureSchemas(files: IndexedFile[]): Set<string> | undefined {
+  const names = configTomlSchemas(files);
+  const pgrst = pgrstDbSchemas(files);
+  if (!names && !pgrst.size) return undefined;
+  return new Set([...(names ?? []), ...pgrst]);
+}
 
-/** Last GRANT/REVOKE wins: true when anon or authenticated currently have rights on the view. */
-export function viewGrantedToJwt(schema: string, name: string, files: IndexedFile[]): boolean {
-  const key = `${schema.toLowerCase()}.${name.toLowerCase()}`;
-  let granted = false;
-  const sqlFiles = files
+export interface JwtViewGrant {
+  anon: boolean;
+  authenticated: boolean;
+}
+
+export interface JwtViewGrantIndex {
+  schemas: Map<string, JwtViewGrant>;
+  objects: Map<string, JwtViewGrant>;
+}
+
+const jwtGrantCache = new WeakMap<IndexedFile[], JwtViewGrantIndex>();
+
+const SKIP_GRANT_OBJECTS = new Set([
+  "function",
+  "procedure",
+  "routine",
+  "sequence",
+  "schema",
+  "database",
+  "language",
+  "type",
+  "domain",
+  "tablespace",
+  "foreign",
+]);
+
+const TABLE_PRIV_RE =
+  /\b(?:ALL(?:\s+PRIVILEGES)?|SELECT|INSERT|UPDATE|DELETE|TRUNCATE|REFERENCES|TRIGGER)\b/i;
+
+const GRANT_ON_RELATION_RE =
+  /\b(GRANT|REVOKE)\s+((?:ALL(?:\s+PRIVILEGES)?|[A-Za-z]+)(?:\s*,\s*(?:ALL(?:\s+PRIVILEGES)?|[A-Za-z]+))*)\s+ON\s+(ALL\s+TABLES\s+IN\s+SCHEMA\s+([a-zA-Z_][\w]*)|(?:TABLE\s+|VIEW\s+)?(?:([a-zA-Z_][\w]*)\.)?([a-zA-Z_][\w]*))\s+(TO|FROM)\s+([^;]+)/gi;
+
+const ALTER_DEFAULT_PRIV_RE =
+  /\bALTER\s+DEFAULT\s+PRIVILEGES(?:\s+FOR\s+(?:ROLE|USER)\s+\S+)?\s+IN\s+SCHEMA\s+([a-zA-Z_][\w]*)\s+(GRANT|REVOKE)\s+((?:ALL(?:\s+PRIVILEGES)?|[A-Za-z]+)(?:\s*,\s*(?:ALL(?:\s+PRIVILEGES)?|[A-Za-z]+))*)\s+ON\s+TABLES\s+(TO|FROM)\s+([^;]+)/gi;
+
+function emptyJwtGrant(): JwtViewGrant {
+  return { anon: false, authenticated: false };
+}
+
+function cloneJwtGrant(g: JwtViewGrant): JwtViewGrant {
+  return { anon: g.anon, authenticated: g.authenticated };
+}
+
+function parseJwtRoleTouch(raw: string): JwtViewGrant | undefined {
+  const cleaned = raw
+    .replace(/\bWITH\s+GRANT\s+OPTION\b/gi, "")
+    .replace(/\bGRANTED\s+BY\b[\s\S]*/gi, "");
+  const roles = cleaned
+    .split(",")
+    .map((s) => s.trim().replace(/^["']|["']$/g, "").toLowerCase())
+    .filter(Boolean);
+  const touch: JwtViewGrant = {
+    anon: roles.includes("public") || roles.includes("anon"),
+    authenticated: roles.includes("public") || roles.includes("authenticated"),
+  };
+  if (!touch.anon && !touch.authenticated) return undefined;
+  return touch;
+}
+
+function applyJwtTouch(target: JwtViewGrant, kind: "grant" | "revoke", touch: JwtViewGrant): void {
+  if (touch.anon) target.anon = kind === "grant";
+  if (touch.authenticated) target.authenticated = kind === "grant";
+}
+
+function sqlFilesForGrants(files: IndexedFile[]): IndexedFile[] {
+  return files
     .filter((f) => {
       const n = f.relPath.replace(/\\/g, "/");
       return n.endsWith(".sql") && !isNonProductionPath(n);
@@ -187,26 +260,87 @@ export function viewGrantedToJwt(schema: string, name: string, files: IndexedFil
       const bn = b.relPath.replace(/\\/g, "/").split("/").pop() ?? b.relPath;
       return an.localeCompare(bn);
     });
-  const re =
-    /\b(GRANT|REVOKE)\s+(ALL(?:\s+PRIVILEGES)?|SELECT)\s+ON\s+(?:TABLE|VIEW)\s+(?:([a-zA-Z_][\w]*)\.)?([a-zA-Z_][\w]*)\s+(TO|FROM)\s+([^;]+)/gi;
-  for (const file of sqlFiles) {
+}
+
+/** Replay GRANT/REVOKE (and ALTER DEFAULT PRIVILEGES) once per scan. */
+export function jwtViewGrantIndex(files: IndexedFile[]): JwtViewGrantIndex {
+  const hit = jwtGrantCache.get(files);
+  if (hit) return hit;
+  const idx: JwtViewGrantIndex = { schemas: new Map(), objects: new Map() };
+
+  for (const file of sqlFilesForGrants(files)) {
     const sql = stripSqlComments(file.content);
+    const events: Array<{ index: number; apply: () => void }> = [];
+
+    GRANT_ON_RELATION_RE.lastIndex = 0;
     let m: RegExpExecArray | null;
-    re.lastIndex = 0;
-    while ((m = re.exec(sql)) !== null) {
-      const sch = (m[3] ?? "public").toLowerCase();
-      const nam = (m[4] ?? "").toLowerCase();
-      if (`${sch}.${nam}` !== key) continue;
-      const roles = (m[6] ?? "")
-        .split(",")
-        .map((s) => s.trim().replace(/^["']|["']$/g, "").toLowerCase())
-        .filter(Boolean);
-      const jwt = roles.some((r) => JWT_ROLES.has(r));
-      if (!jwt) continue;
-      granted = /^GRANT/i.test(m[1] ?? "");
+    while ((m = GRANT_ON_RELATION_RE.exec(sql)) !== null) {
+      const kind: "grant" | "revoke" = /^GRANT/i.test(m[1] ?? "") ? "grant" : "revoke";
+      const privs = m[2] ?? "";
+      if (!TABLE_PRIV_RE.test(privs)) continue;
+      const touch = parseJwtRoleTouch(m[8] ?? "");
+      if (!touch) continue;
+      const allSchema = m[4]?.toLowerCase();
+      const objSchema = (m[5] ?? "public").toLowerCase();
+      const objName = (m[6] ?? "").toLowerCase();
+      const index = m.index;
+      if (allSchema) {
+        events.push({
+          index,
+          apply: () => {
+            const cur = cloneJwtGrant(idx.schemas.get(allSchema) ?? emptyJwtGrant());
+            applyJwtTouch(cur, kind, touch);
+            idx.schemas.set(allSchema, cur);
+            for (const [key, g] of idx.objects) {
+              if (key.startsWith(`${allSchema}.`)) applyJwtTouch(g, kind, touch);
+            }
+          },
+        });
+      } else if (objName && !SKIP_GRANT_OBJECTS.has(objName)) {
+        events.push({
+          index,
+          apply: () => {
+            const key = `${objSchema}.${objName}`;
+            const cur = cloneJwtGrant(idx.objects.get(key) ?? idx.schemas.get(objSchema) ?? emptyJwtGrant());
+            applyJwtTouch(cur, kind, touch);
+            idx.objects.set(key, cur);
+          },
+        });
+      }
     }
+
+    ALTER_DEFAULT_PRIV_RE.lastIndex = 0;
+    while ((m = ALTER_DEFAULT_PRIV_RE.exec(sql)) !== null) {
+      const sch = (m[1] ?? "").toLowerCase();
+      const kind: "grant" | "revoke" = /^GRANT/i.test(m[2] ?? "") ? "grant" : "revoke";
+      if (!TABLE_PRIV_RE.test(m[3] ?? "") || !sch) continue;
+      const touch = parseJwtRoleTouch(m[5] ?? "");
+      if (!touch) continue;
+      const index = m.index;
+      events.push({
+        index,
+        apply: () => {
+          const cur = cloneJwtGrant(idx.schemas.get(sch) ?? emptyJwtGrant());
+          applyJwtTouch(cur, kind, touch);
+          idx.schemas.set(sch, cur);
+        },
+      });
+    }
+
+    events.sort((a, b) => a.index - b.index);
+    for (const e of events) e.apply();
   }
-  return granted;
+
+  jwtGrantCache.set(files, idx);
+  return idx;
+}
+
+/** Last GRANT/REVOKE wins: true when anon or authenticated currently have rights on the view. */
+export function viewGrantedToJwt(schema: string, name: string, files: IndexedFile[]): boolean {
+  const idx = jwtViewGrantIndex(files);
+  const sch = schema.toLowerCase();
+  const g = idx.objects.get(`${sch}.${name.toLowerCase()}`) ?? idx.schemas.get(sch) ?? emptyJwtGrant();
+  return g.anon || g.authenticated;
 }
 
 export function isExposedSchema(schema: string, files: IndexedFile[]): boolean {

@@ -9,7 +9,9 @@ import { describe, expect, it } from "vitest";
 import { runScan } from "../src/engine.js";
 import { replaySqlFunctions } from "../src/checks/_shared/sql-functions.js";
 import { booleanHelperShownNullable, exprNullability } from "../src/checks/_shared/sql-nullability.js";
+import { exposedSchemas, viewExposureSchemas, viewGrantedToJwt } from "../src/checks/_shared/sql.js";
 import { baseOpts, fixture, scanCheck } from "./helpers.js";
+import type { IndexedFile } from "../src/walk.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 
@@ -42,7 +44,12 @@ describe("nullable-bool-auth-gate", () => {
     expect(titles).toMatch(/wrap_item/);
     expect(titles).toMatch(/select_item/);
     expect(titles).toMatch(/declare_item/);
+    expect(titles).toMatch(/case_item/);
+    expect(titles).toMatch(/lock_item/);
     expect(titles).not.toMatch(/skip_next_if_deny/);
+    const approve = findings.find((f) => /approve_item/.test(f.title));
+    expect(approve?.message).toMatch(/auth_can_write_item/);
+    expect(approve?.message).not.toMatch(/a local boolean variable/);
   });
 
   it("does not flag COALESCE / IS NOT TRUE / EXISTS helpers", async () => {
@@ -108,6 +115,40 @@ describe("nullable-bool-auth-gate", () => {
     const all = new Map();
     expect(exprNullability("admin", all, new Set())).toBe("unknown");
   });
+
+  it("reads the nullability cache during recursion through wrappers", () => {
+    const files: IndexedFile[] = [
+      {
+        absPath: "/tmp/supabase/migrations/001.sql",
+        relPath: "supabase/migrations/001.sql",
+        kind: "migration",
+        content: `
+CREATE FUNCTION public.item_user_role(p_id uuid) RETURNS text LANGUAGE sql AS $$
+  SELECT r.role FROM public.item_roles r WHERE r.item_id = p_id LIMIT 1
+$$;
+CREATE FUNCTION public.auth_leaf(p_id uuid) RETURNS boolean LANGUAGE sql AS $$
+  SELECT false OR (SELECT public.item_user_role(p_id)) = 'editor'
+$$;
+CREATE FUNCTION public.auth_mid(p_id uuid) RETURNS boolean LANGUAGE sql AS $$
+  SELECT public.auth_leaf(p_id)
+$$;
+CREATE FUNCTION public.auth_outer(p_id uuid) RETURNS boolean LANGUAGE sql AS $$
+  SELECT public.auth_mid(p_id)
+$$;
+`,
+      },
+    ];
+    const all = replaySqlFunctions(files);
+    const byName = (name: string) => {
+      for (const fn of all.values()) {
+        if (fn.name === name) return fn;
+      }
+      return undefined;
+    };
+    expect(booleanHelperShownNullable(byName("auth_leaf")!, all)).toBe(true);
+    expect(booleanHelperShownNullable(byName("auth_mid")!, all)).toBe(true);
+    expect(booleanHelperShownNullable(byName("auth_outer")!, all)).toBe(true);
+  });
 });
 
 describe("supabase-view-security-invoker non-exposed schemas", () => {
@@ -160,6 +201,68 @@ GRANT SELECT ON TABLE private.internal_notes TO authenticated;
     const result = await runScan(baseOpts(dir, { noWrite: true, only: ["supabase-view-security-invoker"] }));
     const priv = result.report.findings.find((f) => /private\.internal_notes/.test(f.title));
     expect(priv?.severity).toBe("high");
+  });
+
+  it("keeps high for GRANT ON schema.name, privilege lists, ALL TABLES, DEFAULT PRIVILEGES, and PUBLIC", async () => {
+    const grants = [
+      `GRANT SELECT ON private.internal_notes TO authenticated;`,
+      `GRANT SELECT, INSERT ON private.internal_notes TO authenticated;`,
+      `GRANT SELECT ON ALL TABLES IN SCHEMA private TO authenticated;`,
+      `ALTER DEFAULT PRIVILEGES IN SCHEMA private GRANT SELECT ON TABLES TO authenticated;`,
+      `GRANT SELECT ON private.internal_notes TO PUBLIC;`,
+    ];
+    for (const grant of grants) {
+      const dir = mkdtempSync(join(tmpdir(), "view-grant-form-"));
+      mkdirSync(join(dir, "supabase/migrations"), { recursive: true });
+      writeFileSync(join(dir, "supabase/config.toml"), `[api]\nschemas = ["public"]\n`);
+      writeFileSync(
+        join(dir, "supabase/migrations/001.sql"),
+        `CREATE VIEW private.internal_notes AS SELECT id, body FROM private.notes;\n${grant}\n`,
+      );
+      const result = await runScan(baseOpts(dir, { noWrite: true, only: ["supabase-view-security-invoker"] }));
+      const priv = result.report.findings.find((f) => /private\.internal_notes/.test(f.title));
+      expect(priv?.severity, grant).toBe("high");
+    }
+  });
+
+  it("unions pgrst.db_schemas with config.toml so a schema exposed in either stays high", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "view-pgrst-"));
+    mkdirSync(join(dir, "supabase/migrations"), { recursive: true });
+    writeFileSync(join(dir, "supabase/config.toml"), `[api]\nschemas = ["public"]\n`);
+    writeFileSync(
+      join(dir, "supabase/migrations/001.sql"),
+      `ALTER ROLE authenticator SET pgrst.db_schemas TO 'public,private';
+CREATE VIEW private.internal_notes AS SELECT id, body FROM private.notes;
+REVOKE ALL ON TABLE private.internal_notes FROM PUBLIC, anon, authenticated;
+`,
+    );
+    const result = await runScan(baseOpts(dir, { noWrite: true, only: ["supabase-view-security-invoker"] }));
+    const priv = result.report.findings.find((f) => /private\.internal_notes/.test(f.title));
+    expect(priv?.severity).toBe("high");
+  });
+
+  it("does not let pgrst.db_schemas change exposedSchemas() for other checks", () => {
+    const files: IndexedFile[] = [
+      {
+        absPath: "/tmp/supabase/config.toml",
+        relPath: "supabase/config.toml",
+        kind: "config",
+        content: `[api]\nschemas = ["public"]\n`,
+      },
+      {
+        absPath: "/tmp/supabase/migrations/001.sql",
+        relPath: "supabase/migrations/001.sql",
+        kind: "migration",
+        content: `ALTER ROLE authenticator SET pgrst.db_schemas TO 'public,private';
+CREATE VIEW private.internal_notes AS SELECT id, body FROM private.notes;
+GRANT SELECT ON private.internal_notes TO authenticated;
+`,
+      },
+    ];
+    expect([...exposedSchemas(files)]).toEqual(["public"]);
+    expect(viewExposureSchemas(files)?.has("private")).toBe(true);
+    expect(viewExposureSchemas(files)?.has("public")).toBe(true);
+    expect(viewGrantedToJwt("private", "internal_notes", files)).toBe(true);
   });
 });
 

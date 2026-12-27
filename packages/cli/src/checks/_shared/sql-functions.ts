@@ -259,9 +259,11 @@ export function replaySqlFunctions(files: IndexedFile[]): Map<string, SqlFunctio
     STMT_RE.lastIndex = 0;
     let m: RegExpExecArray | null;
     while ((m = STMT_RE.exec(sql)) !== null) {
-      if (mask[m.index]) continue;
       const tok = m[0];
+      // Mask only the in-place patch path. CREATE/DROP/GRANT/REVOKE used to match
+      // inside dollar-quoted DO blocks; skipping those changes every check.
       if (/^(?:SELECT|PERFORM)\b/i.test(tok)) {
+        if (mask[m.index]) continue;
         tryApplyInPlacePatch(sql, m.index, bySig, byName);
         continue;
       }
@@ -666,12 +668,26 @@ export function plpgsqlThenAt(src: string, from: number): number {
   return -1;
 }
 
+/** CREATE/DROP `IF [NOT] EXISTS name` is DDL, not a nested plpgsql IF. `IF [NOT] EXISTS (` is a real IF. */
+function isDdlIfExistsClause(src: string, ifAt: number): boolean {
+  let j = ifAt + 2;
+  while (j < src.length && /\s/.test(src[j]!)) j += 1;
+  if (/^NOT\b/i.test(src.slice(j))) {
+    j += 3;
+    while (j < src.length && /\s/.test(src[j]!)) j += 1;
+  }
+  if (!/^EXISTS\b/i.test(src.slice(j))) return false;
+  j += 6;
+  while (j < src.length && /\s/.test(src[j]!)) j += 1;
+  return src[j] !== "(";
+}
+
 /** End of the THEN/ELSIF branch starting at `thenAt` (index of THEN), or src.length. */
 export function plpgsqlIfBranchEnd(src: string, thenAt: number): number {
   let paren = 0;
   let ifNest = 0;
-  let caseDepth = 0;
-  let loopDepth = 0;
+  let caseNest = 0;
+  let loopNest = 0;
   let inS = false;
   let inD = false;
   const atKw = (i: number, kw: string) =>
@@ -711,37 +727,43 @@ export function plpgsqlIfBranchEnd(src: string, thenAt: number): number {
       continue;
     }
     if (paren !== 0) continue;
+    if (caseNest === 0 && loopNest === 0 && ifNest === 0 && atKw(i, "ELSIF")) return i;
+    if (caseNest === 0 && loopNest === 0 && ifNest === 0 && atKw(i, "ELSE")) return i;
+    if (atKw(i, "END")) {
+      let j = i + 3;
+      while (j < src.length && /\s/.test(src[j]!)) j += 1;
+      if (atKw(j, "IF")) {
+        if (ifNest === 0) return i;
+        ifNest -= 1;
+        i = j + 1;
+        continue;
+      }
+      if (atKw(j, "LOOP")) {
+        if (loopNest > 0) loopNest -= 1;
+        i = j + 3;
+        continue;
+      }
+      if (atKw(j, "CASE")) {
+        if (caseNest > 0) caseNest -= 1;
+        i = j + 3;
+        continue;
+      }
+      // SQL CASE closes with plain END, not END CASE.
+      if (caseNest > 0) caseNest -= 1;
+      continue;
+    }
     if (atKw(i, "CASE")) {
-      caseDepth += 1;
+      caseNest += 1;
       continue;
     }
-    if (caseDepth > 0) {
-      if (/^END\s+CASE\b/i.test(src.slice(i))) {
-        caseDepth -= 1;
-        i += 7;
-      }
+    if (atKw(i, "LOOP")) {
+      loopNest += 1;
       continue;
     }
-    if (atKw(i, "LOOP") || atKw(i, "WHILE") || atKw(i, "FOR")) {
-      loopDepth += 1;
-      continue;
+    if (atKw(i, "IF")) {
+      if (isDdlIfExistsClause(src, i)) continue;
+      ifNest += 1;
     }
-    if (loopDepth > 0) {
-      if (/^END\s+LOOP\b/i.test(src.slice(i))) {
-        loopDepth -= 1;
-        i += 7;
-      }
-      continue;
-    }
-    if (ifNest === 0 && atKw(i, "ELSIF")) return i;
-    if (ifNest === 0 && atKw(i, "ELSE")) return i;
-    if (/^END\s+IF\b/i.test(src.slice(i))) {
-      if (ifNest === 0) return i;
-      ifNest -= 1;
-      i += 5;
-      continue;
-    }
-    if (atKw(i, "IF")) ifNest += 1;
   }
   return src.length;
 }

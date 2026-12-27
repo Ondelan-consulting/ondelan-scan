@@ -35,40 +35,44 @@ function directHelperName(expr: string): string | undefined {
 interface BoolAsg {
   name: string;
   index: number;
+  helper?: string;
   nullable: boolean;
 }
 
 function boolAssignments(body: string, all: Map<string, SqlFunction>): BoolAsg[] {
   const out: BoolAsg[] = [];
   for (const a of plpgsqlAssignments(body)) {
-    const name = directHelperName(a.rhs);
-    const nullable = name
-      ? lookupSqlFunctions(all, name).some((fn) => isBooleanReturn(fn) && booleanHelperShownNullable(fn, all))
+    const helper = directHelperName(a.rhs);
+    const nullable = helper
+      ? lookupSqlFunctions(all, helper).some((fn) => isBooleanReturn(fn) && booleanHelperShownNullable(fn, all))
       : false;
-    out.push({ name: a.name, index: a.index, nullable });
+    out.push({ name: a.name, index: a.index, helper, nullable });
   }
   const into = /\bSELECT\b([\s\S]{0,400}?)\bINTO\s+([a-zA-Z_][\w]*)/gi;
   let m: RegExpExecArray | null;
   while ((m = into.exec(body)) !== null) {
     const selectList = (m[1] ?? "").trim();
-    const name = directHelperName(`SELECT ${selectList}`);
-    const nullable = name
-      ? lookupSqlFunctions(all, name).some((fn) => isBooleanReturn(fn) && booleanHelperShownNullable(fn, all))
+    const helper = directHelperName(`SELECT ${selectList}`);
+    const nullable = helper
+      ? lookupSqlFunctions(all, helper).some((fn) => isBooleanReturn(fn) && booleanHelperShownNullable(fn, all))
       : false;
-    out.push({ name: m[2]!.toLowerCase(), index: m.index, nullable });
+    out.push({ name: m[2]!.toLowerCase(), index: m.index, helper, nullable });
   }
   out.sort((a, b) => a.index - b.index);
   return out;
 }
 
-function nullableVarsAt(asgs: BoolAsg[], pos: number): Set<string> {
-  const last = new Map<string, boolean>();
+/** var -> helper name last assigned as shown-nullable before `pos`. */
+function nullableVarsAt(asgs: BoolAsg[], pos: number): Map<string, string> {
+  const last = new Map<string, { nullable: boolean; helper?: string }>();
   for (const a of asgs) {
     if (a.index >= pos) break;
-    last.set(a.name, a.nullable);
+    last.set(a.name, { nullable: a.nullable, helper: a.helper });
   }
-  const out = new Set<string>();
-  for (const [k, v] of last) if (v) out.add(k);
+  const out = new Map<string, string>();
+  for (const [k, v] of last) {
+    if (v.nullable) out.set(k, v.helper ?? k);
+  }
   return out;
 }
 
@@ -180,11 +184,15 @@ const check: Check = {
           return Boolean(nullableByName.get(n)?.length);
         });
         const varHit =
-          !hit &&
-          [...vars].some((v) => new RegExp(`\\bNOT\\s+(?:\\(\\s*(?:SELECT\\s+)?)?${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(condition));
+          !hit
+            ? [...vars.entries()].find(([v]) =>
+                new RegExp(`\\bNOT\\s+(?:\\(\\s*(?:SELECT\\s+)?)?${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(condition),
+              )
+            : undefined;
         if (!hit && !varHit) continue;
 
-        const helperName = hit?.name ?? "a local boolean variable";
+        const helperName = hit?.name ?? varHit?.[1];
+        if (!helperName) continue;
         findings.push(
           finding(check.meta, {
             title: `${fn.signature} negates a nullable boolean helper as a deny gate`,
