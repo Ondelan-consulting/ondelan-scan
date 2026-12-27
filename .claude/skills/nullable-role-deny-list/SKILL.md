@@ -11,7 +11,7 @@ Scan **only a project the user owns**.
 
 1. Run `npx ondelan-scan --path .`
 2. Read findings from `nullable-role-deny-list`.
-3. Latest function body: `get_role(...) NOT IN ('owner', 'admin') THEN ... forbidden` (or `NOT (v_role IN (...))`).
+3. Latest function body: `get_role(...) NOT IN ('owner', 'admin') THEN ... forbidden` (or `NOT (v_role IN (...))`). Also when the helper is stored first (`v_role := (SELECT get_role(x));` or `SELECT get_role(x) INTO v_role`).
 
 ## Remediation
 

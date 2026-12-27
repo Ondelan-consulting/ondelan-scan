@@ -121,6 +121,8 @@ describe("M7 gitleaks checksum and release gates", () => {
     expect(release).toMatch(/npm run lint/);
     expect(release).toMatch(/npm run typecheck/);
     expect(release).toMatch(/Tag matches package version/);
+    expect(release).toMatch(/v\[0-9\]\+\.\[0-9\]\+\.\[0-9\]\+\*/);
+    expect(release).not.toMatch(/^\s*-\s*"v\*"\s*$/m);
   });
 });
 

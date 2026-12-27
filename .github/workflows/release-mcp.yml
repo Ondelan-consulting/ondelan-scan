@@ -1,7 +1,8 @@
 # Publish ondelan-scan-mcp to npm with provenance.
 # Jean: enable npm trusted publishing for this GitHub repo + workflow
 # (https://docs.npmjs.com/trusted-publishers) and 2FA on the npm account.
-# Do not store an npm token. This workflow does not run until you push a mcp-v* tag.
+# Do not store an npm token. This workflow runs only for semver tags such as
+# mcp-v0.2.5 (not a floating mcp-v0 tag).
 #
 # Trusted Publisher fields on https://www.npmjs.com/package/ondelan-scan-mcp/access :
 #   Organization: Ondelan-consulting
@@ -14,7 +15,7 @@ name: Release MCP
 on:
   push:
     tags:
-      - "mcp-v*"
+      - "mcp-v[0-9]+.[0-9]+.[0-9]+*"
 
 permissions: {}
 

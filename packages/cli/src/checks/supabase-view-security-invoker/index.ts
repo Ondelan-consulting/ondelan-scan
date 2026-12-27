@@ -1,6 +1,7 @@
 // Copyright 2026 Ondelan Conseil
 // SPDX-License-Identifier: Apache-2.0
 
+import { isExposedSchema } from "../_shared/sql.js";
 import { finding, type Check, type Finding } from "../types.js";
 
 const check: Check = {
@@ -30,11 +31,15 @@ const check: Check = {
         const schema = (m[1] ?? "public").toLowerCase();
         const name = m[2]!;
         const line = file.content.slice(0, m.index).split("\n").length;
+        const exposed = isExposedSchema(schema, ctx.files);
         findings.push(
           finding(check.meta, {
             title: `View ${schema}.${name} does not use security_invoker`,
             evidence: `${file.relPath.replace(/\\/g, "/")}:${line}`,
-            message: `${schema}.${name} is created without WITH (security_invoker = true). Callers may see rows that RLS on the base table would hide.`,
+            severity: exposed ? check.meta.severity : "low",
+            message: exposed
+              ? `${schema}.${name} is created without WITH (security_invoker = true). Callers may see rows that RLS on the base table would hide.`
+              : `${schema}.${name} is created without WITH (security_invoker = true) in a schema that PostgREST does not expose. JWT callers cannot reach it directly; severity is low.`,
             fix: `CREATE OR REPLACE VIEW ${schema}.${name} WITH (security_invoker = true) AS ...`,
           }),
         );

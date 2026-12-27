@@ -126,6 +126,93 @@ CREATE FUNCTION private.helper() RETURNS void LANGUAGE sql AS $$ SELECT 1; $$;
     expect(PG_CATALOG_SQL_KEYWORDS.test("COALESCE(a, b)")).toBe(false);
   });
 
+  it("applies in-place pg_get_functiondef replace patches to the replayed body", () => {
+    const files = sqlFiles({
+      "001.sql": `
+CREATE OR REPLACE FUNCTION private.patch_function_source(p_signature text, p_from text, p_to text)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_def text;
+  v_count integer;
+BEGIN
+  v_def := pg_get_functiondef(p_signature::regprocedure);
+  v_count := (length(v_def) - length(replace(v_def, p_from, ''))) / NULLIF(length(p_from), 0);
+  IF v_count IS DISTINCT FROM 1 THEN
+    RAISE EXCEPTION 'patch_count_%', COALESCE(v_count, -1);
+  END IF;
+  EXECUTE replace(v_def, p_from, p_to);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.publish_item(p_org uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF v_role NOT IN ('owner', 'admin') THEN
+    RAISE EXCEPTION 'forbidden';
+  END IF;
+  RETURN jsonb_build_object('ok', true);
+END;
+$$;
+`,
+      "002.sql": `
+SELECT private.patch_function_source(
+  'public.publish_item(uuid)',
+  'IF v_role NOT IN (''owner'', ''admin'') THEN',
+  'IF COALESCE(v_role, '''') NOT IN (''owner'', ''admin'') THEN'
+);
+`,
+    });
+    const map = replaySqlFunctions(files);
+    const pub = fn(map, "publish_item");
+    expect(pub?.body).toMatch(/COALESCE\(v_role, ''\) NOT IN/);
+    expect(pub?.body).not.toMatch(/IF v_role NOT IN/);
+  });
+
+  it("leaves the body unchanged when the from needle is not unique", () => {
+    const files = sqlFiles({
+      "001.sql": `
+CREATE OR REPLACE FUNCTION private.patch_function_source(p_signature text, p_from text, p_to text)
+RETURNS void
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  PERFORM pg_get_functiondef(p_signature::regprocedure);
+  EXECUTE replace(v_def, p_from, p_to);
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.publish_item()
+RETURNS void
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF v_role NOT IN ('owner') THEN NULL; END IF;
+  IF v_role NOT IN ('owner') THEN NULL; END IF;
+END;
+$$;
+`,
+      "002.sql": `
+SELECT private.patch_function_source(
+  'public.publish_item()',
+  'IF v_role NOT IN (''owner'') THEN',
+  'IF COALESCE(v_role, '''') NOT IN (''owner'') THEN'
+);
+`,
+    });
+    const map = replaySqlFunctions(files);
+    const pub = fn(map, "publish_item");
+    expect(pub?.body.match(/IF v_role NOT IN/g)?.length).toBe(2);
+    expect(pub?.body).not.toMatch(/COALESCE/);
+  });
+
   it("drops a function so a later CREATE is a new object", () => {
     const files = sqlFiles({
       "001.sql": `

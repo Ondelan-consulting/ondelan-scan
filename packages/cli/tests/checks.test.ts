@@ -41,6 +41,7 @@ const STATIC_IDS = [
   "sensitive-route-rate-limit",
   "pg-catalog-sql-keywords",
   "nullable-role-deny-list",
+  "nullable-bool-auth-gate",
   "unbounded-definer-payload",
   "service-role-storage-authz",
   "silent-secret-read",

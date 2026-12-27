@@ -27,7 +27,7 @@ const pkg = JSON.parse(readFileSync(resolve(pkgDir, "package.json"), "utf8")) as
 describe("ondelan-scan-mcp package metadata", () => {
   it("is ready for npm 11 trusted publishing", () => {
     expect(pkg.name).toBe("ondelan-scan-mcp");
-    expect(pkg.version).toBe("0.2.4");
+    expect(pkg.version).toBe("0.2.5");
     expect(pkg.license).toBe("Apache-2.0");
     expect(pkg.author).toBe("Ondelan Conseil <hello@ondelan.com> (https://ondelan.com)");
     expect(pkg.homepage).toBe("https://ondelan.com/scan/");
@@ -39,7 +39,7 @@ describe("ondelan-scan-mcp package metadata", () => {
     expect(pkg.repository.url).toBe("git+https://github.com/Ondelan-consulting/ondelan-scan.git");
     expect(pkg.bugs.url).toBe("https://github.com/Ondelan-consulting/ondelan-scan/issues");
     expect(pkg.keywords).toEqual(expect.arrayContaining(["ondelan", "mcp", "model-context-protocol", "security"]));
-    expect(pkg.dependencies["ondelan-scan"]).toBe("0.2.4");
+    expect(pkg.dependencies["ondelan-scan"]).toBe("0.2.5");
     expect(pkg.dependencies["@modelcontextprotocol/sdk"]).toBe("1.32.3");
     expect(pkg.dependencies.zod).toBe("4.6.7");
     expect(Object.keys(pkg.dependencies).sort()).toEqual(["@modelcontextprotocol/sdk", "ondelan-scan", "zod"]);
@@ -61,9 +61,10 @@ describe("ondelan-scan-mcp package metadata", () => {
 });
 
 describe("release-mcp.yml", () => {
-  it("is a Node 24 trusted-publishing workflow for mcp-v* tags", () => {
+  it("is a Node 24 trusted-publishing workflow for mcp-vX.Y.Z tags", () => {
     const yml = readFileSync(resolve(pkgDir, "../../.github/workflows/release-mcp.yml"), "utf8");
-    expect(yml).toMatch(/tags:\s*\n\s*-\s*"mcp-v\*"/);
+    expect(yml).toMatch(/tags:\s*\n\s*-\s*"mcp-v\[0-9\]\+\.\[0-9\]\+\.\[0-9\]\+\*"/);
+    expect(yml).not.toMatch(/-\s*"mcp-v\*"/);
     expect(yml).toMatch(/node-version:\s*24/);
     expect(yml).not.toMatch(/registry-url/);
     expect(yml).toMatch(/id-token:\s*write/);
@@ -95,7 +96,7 @@ describe("npm pack --dry-run", () => {
     const jsonStart = packed.stdout.indexOf("[");
     expect(jsonStart).toBeGreaterThanOrEqual(0);
     const listing = (JSON.parse(packed.stdout.slice(jsonStart)) as { filename?: string; files?: { path: string }[] }[])[0];
-    expect(listing?.filename).toBe("ondelan-scan-mcp-0.2.4.tgz");
+    expect(listing?.filename).toBe("ondelan-scan-mcp-0.2.5.tgz");
     const paths = (listing?.files ?? []).map((f) => f.path);
     expect(paths).toEqual(expect.arrayContaining(["package.json", "README.md", "LICENSE", "NOTICE", "dist/index.js"]));
     expect(paths.some((p) => p.startsWith("tests/") || p.startsWith("src/") || p.startsWith("scripts/"))).toBe(false);

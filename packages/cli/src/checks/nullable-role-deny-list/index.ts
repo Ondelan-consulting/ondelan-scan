@@ -7,17 +7,29 @@ import {
   ROLE_HELPER,
   evidenceInFunction,
   isJwtCallable,
+  matchingParen,
+  plpgsqlThenAt,
   replaySqlFunctions,
 } from "../_shared/sql-functions.js";
 
-function thenAtDepth(src: string, from: number): number {
+function stripOuterParens(expr: string): string {
+  let t = expr.trim();
+  while (t.startsWith("(")) {
+    const close = matchingParen(t, 0);
+    if (close !== t.length - 1) break;
+    t = t.slice(1, close).trim();
+  }
+  return t;
+}
+
+function rhsUntilSemi(body: string, from: number): string {
   let depth = 0;
   let inS = false;
   let inD = false;
-  for (let i = from; i < src.length; i++) {
-    const c = src[i];
+  for (let i = from; i < body.length; i++) {
+    const c = body[i];
     if (inS) {
-      if (c === "'" && src[i + 1] === "'") {
+      if (c === "'" && body[i + 1] === "'") {
         i += 1;
         continue;
       }
@@ -25,7 +37,7 @@ function thenAtDepth(src: string, from: number): number {
       continue;
     }
     if (inD) {
-      if (c === '"' && src[i + 1] === '"') {
+      if (c === '"' && body[i + 1] === '"') {
         i += 1;
         continue;
       }
@@ -42,17 +54,40 @@ function thenAtDepth(src: string, from: number): number {
     }
     if (c === "(") depth += 1;
     else if (c === ")") depth = Math.max(0, depth - 1);
-    else if (depth === 0 && /^THEN\b/i.test(src.slice(i))) return i;
+    else if (c === ";" && depth === 0) return body.slice(from, i);
   }
-  return -1;
+  return body.slice(from);
+}
+
+function rhsMentionsRoleHelper(rhs: string): boolean {
+  ROLE_HELPER.lastIndex = 0;
+  return ROLE_HELPER.test(rhs);
+}
+
+function rhsIsCoalesced(rhs: string): boolean {
+  return /^COALESCE\s*\(/i.test(stripOuterParens(rhs));
 }
 
 function assignedRoleVars(body: string): Map<string, number> {
   const out = new Map<string, number>();
-  const re =
-    /\b([a-zA-Z_][\w]*)\s*:=\s*(?:[a-zA-Z_][\w]*\.)?(?:current_user_[\w]*role|get_role|auth_role|user_role|my_role|jwt_role|member_role|org_role|app_role|[\w]+_user_role|[\w]+_org_role)\s*\(/gi;
+  const asg = /\b([a-zA-Z_][\w]*)\s*:=/gi;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(body)) !== null) out.set(m[1]!.toLowerCase(), m.index);
+  while ((m = asg.exec(body)) !== null) {
+    const rhs = rhsUntilSemi(body, m.index + m[0].length);
+    if (rhsIsCoalesced(rhs)) continue;
+    if (!rhsMentionsRoleHelper(rhs)) continue;
+    out.set(m[1]!.toLowerCase(), m.index);
+  }
+  const into = /\bSELECT\b([\s\S]{0,500}?)\bINTO\s+([a-zA-Z_][\w]*)/gi;
+  while ((m = into.exec(body)) !== null) {
+    const selectList = m[1] ?? "";
+    if (/^[\s\S]*\b(?:FROM|WHERE|JOIN)\b/i.test(selectList) && !rhsMentionsRoleHelper(selectList)) {
+      continue;
+    }
+    if (!rhsMentionsRoleHelper(selectList)) continue;
+    if (/COALESCE\s*\(/i.test(selectList)) continue;
+    out.set(m[2]!.toLowerCase(), m.index);
+  }
   return out;
 }
 
@@ -112,7 +147,7 @@ const check: Check = {
     severity: "high",
     category: "rls-leaks",
     description:
-      "SECURITY DEFINER bodies that deny with `role NOT IN (...)` or `NOT (role IN (...))`. NULL compared with IN is unknown, so non-members skip the deny branch.",
+      "SECURITY DEFINER bodies that deny with `role NOT IN (...)` or `NOT (role IN (...))`. NULL compared with IN is unknown, so non-members skip the deny branch. Also tracks role helper results stored in a local variable (`:=` or `SELECT … INTO`).",
     modes: ["static"],
     references: [
       {
@@ -136,7 +171,7 @@ const check: Check = {
       const ifRe = /\bIF\b/gi;
       let m: RegExpExecArray | null;
       while ((m = ifRe.exec(body)) !== null) {
-        const thenAt = thenAtDepth(body, m.index + 2);
+        const thenAt = plpgsqlThenAt(body, m.index + 2);
         if (thenAt < 0) continue;
         const condition = body.slice(m.index + 2, thenAt);
         if (!conditionMentionsRole(condition, varNames)) continue;
