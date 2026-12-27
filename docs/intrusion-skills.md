@@ -34,7 +34,8 @@ Scan only what you own. Evidence, not verdicts. Secrets redacted to a vendor pre
 | jwt-unverified | `jwt.decode()` without verify, or `algorithms: ['none']` | static |
 | sensitive-route-rate-limit | Auth/reset/AI/billing POST without a rate limit | static |
 | pg-catalog-sql-keywords | `pg_catalog.COALESCE/NULLIF/GREATEST/LEAST` (spaced/quoted too) in the latest function body | static |
-| nullable-role-deny-list | Nullable role helper `NOT IN` / `NOT (IN ...)` used as a deny gate | static |
+| nullable-role-deny-list | Nullable role helper `NOT IN` / `NOT (IN ...)` used as a deny gate, including via a local variable | static |
+| nullable-bool-auth-gate | `IF NOT` a boolean helper that can return NULL (3VL fail-open) | static |
 | unbounded-definer-payload | JWT-callable SECURITY DEFINER write with unbounded jsonb/text[] payload | static |
 | service-role-storage-authz | Service-role Storage download/sign before caller authz | static |
 | silent-secret-read | Vault/`*secret*` RPC error ignored; continue with `data ?? ''` | static |

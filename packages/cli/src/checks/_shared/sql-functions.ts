@@ -10,6 +10,12 @@ import { extractBalanced, stripSqlComments } from "./sql.js";
  * Last-CREATE-wins replay of SQL functions and EXECUTE grants across ordered
  * migrations. GRANT/REVOKE accumulate (CREATE OR REPLACE keeps ACLs). DROP
  * removes the signature. Comments, tests, docs, and seed files are ignored.
+ *
+ * In-place body patches: a helper whose first three parameters are used as
+ * (target, from, to) with pg_get_functiondef plus replace/EXECUTE is a
+ * source patcher. Top-level SELECT/PERFORM of that helper is applied in
+ * statement order (mixed with CREATE/DROP/GRANT in the same file). Arguments
+ * must each be one string literal. `from` must occur exactly once.
  */
 
 export interface SqlArg {
@@ -26,6 +32,9 @@ export interface SqlFunction {
   signature: string;
   securityDefiner: boolean;
   searchPath: string | undefined;
+  language: string;
+  /** Normalized RETURNS type (`bool`, `text`, …). */
+  returnsType: string;
   body: string;
   grants: Set<string>;
   file: IndexedFile;
@@ -209,7 +218,7 @@ function applyGrant(fn: SqlFunction, kind: "grant" | "revoke", roles: string[]):
 const cache = new WeakMap<IndexedFile[], Map<string, SqlFunction>>();
 
 const STMT_RE =
-  /\bCREATE\s+(OR\s+REPLACE\s+)?FUNCTION\b|\bDROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?|\b(?:GRANT|REVOKE)\s+(?:ALL(?:\s+PRIVILEGES)?|EXECUTE)\s+ON\s+FUNCTION\s+/gi;
+  /\bCREATE\s+(OR\s+REPLACE\s+)?FUNCTION\b|\bDROP\s+FUNCTION\s+(?:IF\s+EXISTS\s+)?|\b(?:GRANT|REVOKE)\s+(?:ALL(?:\s+PRIVILEGES)?|EXECUTE)\s+ON\s+FUNCTION\s+|\b(?:SELECT|PERFORM)\s+(?:[a-zA-Z_][\w]*\.)?[a-zA-Z_][\w]*\s*\(/gi;
 
 export function replaySqlFunctions(files: IndexedFile[]): Map<string, SqlFunction> {
   const hit = cache.get(files);
@@ -246,10 +255,18 @@ export function replaySqlFunctions(files: IndexedFile[]): Map<string, SqlFunctio
 
   for (const file of sqlSourceFiles(files)) {
     const sql = stripSqlComments(file.content);
+    const mask = quotedRegions(sql);
     STMT_RE.lastIndex = 0;
     let m: RegExpExecArray | null;
     while ((m = STMT_RE.exec(sql)) !== null) {
       const tok = m[0];
+      // Mask only the in-place patch path. CREATE/DROP/GRANT/REVOKE used to match
+      // inside dollar-quoted DO blocks; skipping those changes every check.
+      if (/^(?:SELECT|PERFORM)\b/i.test(tok)) {
+        if (mask[m.index]) continue;
+        tryApplyInPlacePatch(sql, m.index, bySig, byName);
+        continue;
+      }
       if (/^CREATE/i.test(tok)) {
         const parsed = parseCreateFunction(sql, m.index + tok.length, file);
         if (!parsed) continue;
@@ -257,6 +274,8 @@ export function replaySqlFunctions(files: IndexedFile[]): Map<string, SqlFunctio
         if (existing) {
           existing.securityDefiner = parsed.securityDefiner;
           existing.searchPath = parsed.searchPath;
+          existing.language = parsed.language;
+          existing.returnsType = parsed.returnsType;
           existing.body = parsed.body;
           existing.args = parsed.args;
           existing.argTypes = parsed.argTypes;
@@ -304,6 +323,183 @@ export function replaySqlFunctions(files: IndexedFile[]): Map<string, SqlFunctio
 
   cache.set(files, bySig);
   return bySig;
+}
+
+function identRe(name: string): string {
+  return name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function isSourcePatchHelper(fn: SqlFunction): boolean {
+  const names = fn.args.map((a) => a.name).filter(Boolean);
+  if (names.length < 3) return false;
+  const [target, from, to] = names;
+  if (!target || !from || !to) return false;
+  if (!/\bEXECUTE\b/i.test(fn.body)) return false;
+  const t = identRe(target);
+  const f = identRe(from);
+  const r = identRe(to);
+  const usesTarget =
+    new RegExp(`pg_get_functiondef\\s*\\(\\s*${t}\\b`, "i").test(fn.body) ||
+    new RegExp(`\\b${t}\\s*::\\s*regprocedure`, "i").test(fn.body);
+  if (!usesTarget) return false;
+  const replaceCall = /\b(?:regexp_)?replace\s*\(/gi;
+  let m: RegExpExecArray | null;
+  while ((m = replaceCall.exec(fn.body)) !== null) {
+    const open = m.index + m[0].length - 1;
+    const inside = extractBalanced(fn.body, open);
+    const args = splitTopLevel(inside);
+    if (args.length < 3) continue;
+    const a1 = args[1]!.trim();
+    const a2 = args[2]!.trim();
+    if (new RegExp(`^${f}$`, "i").test(a1) && new RegExp(`^${r}$`, "i").test(a2)) return true;
+  }
+  return false;
+}
+
+function quotedRegions(sql: string): boolean[] {
+  const mask = new Array<boolean>(sql.length).fill(false);
+  let i = 0;
+  while (i < sql.length) {
+    const c = sql[i];
+    if (c === "'") {
+      let j = i + 1;
+      while (j < sql.length) {
+        if (sql[j] === "'" && sql[j + 1] === "'") {
+          j += 2;
+          continue;
+        }
+        if (sql[j] === "'") {
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      mask.fill(true, i, j);
+      i = j;
+      continue;
+    }
+    if (c === '"') {
+      let j = i + 1;
+      while (j < sql.length) {
+        if (sql[j] === '"' && sql[j + 1] === '"') {
+          j += 2;
+          continue;
+        }
+        if (sql[j] === '"') {
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      mask.fill(true, i, j);
+      i = j;
+      continue;
+    }
+    if (c === "$") {
+      const tag = /^\$[a-zA-Z_]*\$/.exec(sql.slice(i));
+      if (tag?.[0]) {
+        const close = sql.indexOf(tag[0], i + tag[0].length);
+        const end = close === -1 ? sql.length : close + tag[0].length;
+        mask.fill(true, i, end);
+        i = end;
+        continue;
+      }
+    }
+    i += 1;
+  }
+  return mask;
+}
+
+function parseSqlStringArg(raw: string): string | undefined {
+  const s = raw.trim();
+  const dol = /^(\$[a-zA-Z_]*\$)([\s\S]*)\1$/.exec(s);
+  if (dol?.[2] !== undefined) return dol[2];
+  if (!s.startsWith("'")) return undefined;
+  let out = "";
+  for (let i = 1; i < s.length; i++) {
+    if (s[i] === "'" && s[i + 1] === "'") {
+      out += "'";
+      i += 1;
+      continue;
+    }
+    if (s[i] === "'") {
+      if (s.slice(i + 1).trim() !== "") return undefined;
+      return out;
+    }
+    out += s[i];
+  }
+  return undefined;
+}
+
+function lookupByRegprocedure(
+  raw: string,
+  bySig: Map<string, SqlFunction>,
+  byName: Map<string, Set<string>>,
+): SqlFunction | undefined {
+  const trimmed = raw.trim().replace(/"/g, "");
+  const m = /^((?:[a-zA-Z_][\w]*\.)?[a-zA-Z_][\w]*)\s*\(([\s\S]*)\)\s*$/.exec(trimmed);
+  if (!m?.[1]) return undefined;
+  let schema = "public";
+  let name = m[1]!.toLowerCase();
+  const dot = name.indexOf(".");
+  if (dot >= 0) {
+    schema = name.slice(0, dot);
+    name = name.slice(dot + 1);
+  }
+  const argTypes = parseArgTypes(m[2] ?? "");
+  const sig = functionSignature(schema, name, argTypes);
+  const exact = bySig.get(sig);
+  if (exact) return exact;
+  const set = byName.get(`${schema}.${name}`);
+  if (set?.size === 1) {
+    const only = [...set][0];
+    return only ? bySig.get(only) : undefined;
+  }
+  return undefined;
+}
+
+function tryApplyInPlacePatch(
+  sql: string,
+  selectAt: number,
+  bySig: Map<string, SqlFunction>,
+  byName: Map<string, Set<string>>,
+): void {
+  const call = /\b(?:SELECT|PERFORM)\s+((?:[a-zA-Z_][\w]*\.)?[a-zA-Z_][\w]*)\s*\(/i.exec(sql.slice(selectAt));
+  if (!call?.[1]) return;
+  const callee = call[1].toLowerCase();
+  let schema = "public";
+  let name = callee;
+  const dot = callee.indexOf(".");
+  if (dot >= 0) {
+    schema = callee.slice(0, dot);
+    name = callee.slice(dot + 1);
+  }
+  const helpers = [...(byName.get(`${schema}.${name}`) ?? [])]
+    .map((s) => bySig.get(s))
+    .filter((x): x is SqlFunction => x !== undefined && isSourcePatchHelper(x));
+  if (!helpers.length && schema === "public") {
+    for (const [key, set] of byName) {
+      if (!key.endsWith(`.${name}`)) continue;
+      for (const s of set) {
+        const fn = bySig.get(s);
+        if (fn && isSourcePatchHelper(fn)) helpers.push(fn);
+      }
+    }
+  }
+  if (!helpers.length) return;
+  const open = selectAt + call[0].length - 1;
+  const argsRaw = extractBalanced(sql, open);
+  const parts = splitTopLevel(argsRaw);
+  if (parts.length < 3) return;
+  const sigLit = parseSqlStringArg(parts[0]!);
+  const fromLit = parseSqlStringArg(parts[1]!);
+  const toLit = parseSqlStringArg(parts[2]!);
+  if (!sigLit || fromLit === undefined || toLit === undefined) return;
+  const target = lookupByRegprocedure(sigLit, bySig, byName);
+  if (!target || !fromLit) return;
+  const pieces = target.body.split(fromLit);
+  if (pieces.length !== 2) return;
+  target.body = pieces.join(toLit);
 }
 
 function parseNamedArgs(argList: string): SqlArg[] {
@@ -358,6 +554,11 @@ function parseCreateFunction(
   const securityDefiner = /\bSECURITY\s+DEFINER\b/i.test(header);
   const pathMatch = /\bSET\s+search_path\s*(?:=|TO)\s*([^;]+)/i.exec(header);
   const searchPath = pathMatch?.[1]?.trim();
+  const language = (/\bLANGUAGE\s+([a-zA-Z_][\w]*)/i.exec(header)?.[1] ?? "").toLowerCase();
+  const returnsRaw = (/\bRETURNS\s+((?:[a-zA-Z_][\w]*\.)?[a-zA-Z_][\w]*(?:\s*\[\])?)/i.exec(header)?.[1] ?? "")
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+  const returnsType = normalizeArgType(returnsRaw || "unknown");
   const createIdx = lastCreateIndex(file, q.schema, q.name);
   return {
     schema: q.schema,
@@ -367,6 +568,8 @@ function parseCreateFunction(
     signature: functionSignature(q.schema, q.name, argTypes),
     securityDefiner,
     searchPath,
+    language,
+    returnsType,
     body,
     file,
     createIndex: createIdx,
@@ -407,6 +610,234 @@ export const ROLE_HELPER =
 
 export const DENY_VOCAB =
   /\bforbidden\b|\bnot_found\b|\bnot[ _]authorized\b|\braise\s+exception\b|\breturn\s+false\b|\breturn\s+pg_catalog\.jsonb_build_object\s*\(\s*'ok'\s*,\s*false|\breturn\s+jsonb_build_object\s*\(\s*'ok'\s*,\s*false/i;
+
+export function isBooleanReturn(fn: SqlFunction): boolean {
+  return fn.returnsType === "bool" || fn.returnsType === "boolean";
+}
+
+export function lookupSqlFunctions(all: Map<string, SqlFunction>, rawName: string): SqlFunction[] {
+  const n = rawName.replace(/"/g, "").toLowerCase().trim();
+  if (!n) return [];
+  const dot = n.indexOf(".");
+  const schema = dot >= 0 ? n.slice(0, dot) : undefined;
+  const name = dot >= 0 ? n.slice(dot + 1) : n;
+  const out: SqlFunction[] = [];
+  for (const fn of all.values()) {
+    if (fn.name !== name) continue;
+    if (schema && fn.schema !== schema) continue;
+    out.push(fn);
+  }
+  return out;
+}
+
+/** Index of the matching THEN at IF-condition depth 0, or -1. */
+export function plpgsqlThenAt(src: string, from: number): number {
+  let depth = 0;
+  let inS = false;
+  let inD = false;
+  for (let i = from; i < src.length; i++) {
+    const c = src[i];
+    if (inS) {
+      if (c === "'" && src[i + 1] === "'") {
+        i += 1;
+        continue;
+      }
+      if (c === "'") inS = false;
+      continue;
+    }
+    if (inD) {
+      if (c === '"' && src[i + 1] === '"') {
+        i += 1;
+        continue;
+      }
+      if (c === '"') inD = false;
+      continue;
+    }
+    if (c === "'") {
+      inS = true;
+      continue;
+    }
+    if (c === '"') {
+      inD = true;
+      continue;
+    }
+    if (c === "(") depth += 1;
+    else if (c === ")") depth = Math.max(0, depth - 1);
+    else if (depth === 0 && /^THEN\b/i.test(src.slice(i))) return i;
+  }
+  return -1;
+}
+
+/** CREATE/DROP `IF [NOT] EXISTS name` is DDL, not a nested plpgsql IF. `IF [NOT] EXISTS (` is a real IF. */
+function isDdlIfExistsClause(src: string, ifAt: number): boolean {
+  let j = ifAt + 2;
+  while (j < src.length && /\s/.test(src[j]!)) j += 1;
+  if (/^NOT\b/i.test(src.slice(j))) {
+    j += 3;
+    while (j < src.length && /\s/.test(src[j]!)) j += 1;
+  }
+  if (!/^EXISTS\b/i.test(src.slice(j))) return false;
+  j += 6;
+  while (j < src.length && /\s/.test(src[j]!)) j += 1;
+  return src[j] !== "(";
+}
+
+/** End of the THEN/ELSIF branch starting at `thenAt` (index of THEN), or src.length. */
+export function plpgsqlIfBranchEnd(src: string, thenAt: number): number {
+  let paren = 0;
+  let ifNest = 0;
+  let caseNest = 0;
+  let loopNest = 0;
+  let inS = false;
+  let inD = false;
+  const atKw = (i: number, kw: string) =>
+    (i === 0 || !/[A-Za-z0-9_]/.test(src[i - 1]!)) && new RegExp(`^${kw}\\b`, "i").test(src.slice(i));
+  for (let i = thenAt + 4; i < src.length; i++) {
+    const c = src[i];
+    if (inS) {
+      if (c === "'" && src[i + 1] === "'") {
+        i += 1;
+        continue;
+      }
+      if (c === "'") inS = false;
+      continue;
+    }
+    if (inD) {
+      if (c === '"' && src[i + 1] === '"') {
+        i += 1;
+        continue;
+      }
+      if (c === '"') inD = false;
+      continue;
+    }
+    if (c === "'") {
+      inS = true;
+      continue;
+    }
+    if (c === '"') {
+      inD = true;
+      continue;
+    }
+    if (c === "(") {
+      paren += 1;
+      continue;
+    }
+    if (c === ")") {
+      paren = Math.max(0, paren - 1);
+      continue;
+    }
+    if (paren !== 0) continue;
+    if (caseNest === 0 && loopNest === 0 && ifNest === 0 && atKw(i, "ELSIF")) return i;
+    if (caseNest === 0 && loopNest === 0 && ifNest === 0 && atKw(i, "ELSE")) return i;
+    if (atKw(i, "END")) {
+      let j = i + 3;
+      while (j < src.length && /\s/.test(src[j]!)) j += 1;
+      if (atKw(j, "IF")) {
+        if (ifNest === 0) return i;
+        ifNest -= 1;
+        i = j + 1;
+        continue;
+      }
+      if (atKw(j, "LOOP")) {
+        if (loopNest > 0) loopNest -= 1;
+        i = j + 3;
+        continue;
+      }
+      if (atKw(j, "CASE")) {
+        if (caseNest > 0) caseNest -= 1;
+        i = j + 3;
+        continue;
+      }
+      // SQL CASE closes with plain END, not END CASE.
+      if (caseNest > 0) caseNest -= 1;
+      continue;
+    }
+    if (atKw(i, "CASE")) {
+      caseNest += 1;
+      continue;
+    }
+    if (atKw(i, "LOOP")) {
+      loopNest += 1;
+      continue;
+    }
+    if (atKw(i, "IF")) {
+      if (isDdlIfExistsClause(src, i)) continue;
+      ifNest += 1;
+    }
+  }
+  return src.length;
+}
+
+function rhsUntilSemi(body: string, from: number): string {
+  let depth = 0;
+  let inS = false;
+  let inD = false;
+  for (let i = from; i < body.length; i++) {
+    const c = body[i];
+    if (inS) {
+      if (c === "'" && body[i + 1] === "'") {
+        i += 1;
+        continue;
+      }
+      if (c === "'") inS = false;
+      continue;
+    }
+    if (inD) {
+      if (c === '"' && body[i + 1] === '"') {
+        i += 1;
+        continue;
+      }
+      if (c === '"') inD = false;
+      continue;
+    }
+    if (c === "'") {
+      inS = true;
+      continue;
+    }
+    if (c === '"') {
+      inD = true;
+      continue;
+    }
+    if (c === "(") depth += 1;
+    else if (c === ")") depth = Math.max(0, depth - 1);
+    else if (c === ";" && depth === 0) return body.slice(from, i);
+  }
+  return body.slice(from);
+}
+
+export interface PlpgsqlAssign {
+  name: string;
+  index: number;
+  rhs: string;
+}
+
+/** DECLARE `v type := expr` plus body `v := expr`, in source order. */
+export function plpgsqlAssignments(body: string): PlpgsqlAssign[] {
+  const out: PlpgsqlAssign[] = [];
+  const begin = /\bBEGIN\b/i.exec(body);
+  const declStart = /\bDECLARE\b/i.exec(body);
+  if (declStart && begin && begin.index > declStart.index) {
+    const decl = body.slice(declStart.index, begin.index);
+    const re = /\b([a-zA-Z_][\w]*)\s+[a-zA-Z_][\w%]*(?:\s*\([^)]*\))?(?:\s+NOT\s+NULL)?\s*:=/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(decl)) !== null) {
+      const abs = declStart.index + m.index;
+      out.push({ name: m[1]!.toLowerCase(), index: abs, rhs: rhsUntilSemi(body, abs + m[0].length) });
+    }
+  }
+  const from = begin ? begin.index : 0;
+  const rest = body.slice(from);
+  const asg = /\b([a-zA-Z_][\w]*)\s*:=/gi;
+  let m: RegExpExecArray | null;
+  while ((m = asg.exec(rest)) !== null) {
+    const name = m[1]!.toLowerCase();
+    if (name === "begin" || name === "end" || name === "if" || name === "then" || name === "else") continue;
+    const abs = from + m.index;
+    out.push({ name, index: abs, rhs: rhsUntilSemi(body, abs + m[0].length) });
+  }
+  out.sort((a, b) => a.index - b.index);
+  return out;
+}
 
 export function matchingParen(src: string, openIndex: number): number {
   if (src[openIndex] !== "(") return -1;

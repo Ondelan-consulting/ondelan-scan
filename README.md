@@ -96,7 +96,7 @@ A test runs this fixture and asserts the README listing count matches a real sca
 | Stripe | Webhook skips `constructEvent` on the raw body, or has no `event.id` dedupe |
 | LLM spend | Provider calls with no auth, rate limit, or daily token cap |
 | Agents | Prompt injection concat/sinks, MCP shell/filesystem, SKILL.md that pipes a download to a shell |
-| Config | `verify_jwt = false` + service key, roles from `user_metadata`, open Firebase rules, typosquat packages, service-role Storage before authz, swallowed secret-read errors, `pg_catalog` SQL-keyword calls |
+| Config | `verify_jwt = false` + service key, roles from `user_metadata`, open Firebase rules, typosquat packages, service-role Storage before authz, swallowed secret-read errors, `pg_catalog` SQL-keyword calls, nullable boolean auth gates |
 | Live DB | `--db` read-only: RLS off, too-broad policies, SECURITY DEFINER, public/listable storage |
 
 List every check:
@@ -144,6 +144,13 @@ Live Postgres inspection (`--db` / `--db-env`) is also opt-in. It requires the o
 Default writes `ondelan-scan-report.md` and `.html` into `<scanned project>/.ondelan/` (add `--json` for a JSON file). `--html` / `--md` override those paths. `--format json|sarif|md|html` prints that format on **stdout**; the banner stays on stderr so pipes work. Piped `--format json|sarif` skips files unless you pass `--out`, `--html`, or `--md`. `--no-write` / `--no-report` skip files. After a default scan the CLI prints `Report saved: <path>` for the HTML file. Add `.ondelan/` to `.gitignore`; the scanner never edits `.gitignore`. HTML reports are self-contained (no CDN) so they open offline.
 
 Every finding has severity, evidence (`file:line` or table/policy), why it matters, and a copy-paste fix. Secrets are redacted to a **vendor prefix plus the last 4 characters** (`sk_test_…0000`). The report lists what was **not** checked, including paid human work that is not in this repo.
+
+To record an accepted finding, give a reason (the item still appears under **suppressed**; it is not a pass):
+
+- Path glob: `.ondelan-scanignore` with `# reason: ...` on the previous line, or `glob # reason: ...`. A matching path is omitted from **every** check (the file is not scanned). Use this for generated trees or vendor dirs, not for one finding in a live source file.
+- One line: `ondelan-ignore <check-id> -- reason: ...` on that line or the previous line (SQL: `-- ondelan-ignore ...`; JS/TS: `// ondelan-ignore ...`). This is the only per-check suppression, and it has to live in the source. Adding it to an already-applied migration means editing that migration. There is no sidecar or baseline file that suppresses one check on one path while still scanning the file for other checks. `--skip <id>` turns the check off for the whole run.
+
+Do not use either form to hide a live fail-open.
 
 JSON Schema: [`packages/cli/src/schema/ondelan-scan-report.schema.json`](packages/cli/src/schema/ondelan-scan-report.schema.json).
 

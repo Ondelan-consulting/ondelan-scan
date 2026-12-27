@@ -48,6 +48,7 @@ describe("canonical Cursor / Claude Code skills", () => {
       "sensitive-route-rate-limit",
       "pg-catalog-sql-keywords",
       "nullable-role-deny-list",
+      "nullable-bool-auth-gate",
       "unbounded-definer-payload",
       "service-role-storage-authz",
       "silent-secret-read",

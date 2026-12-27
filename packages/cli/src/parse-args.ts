@@ -357,12 +357,18 @@ Options:
   -h, --help            Show this help
   -v, --version         Print version
 
-Suppression:
+Suppression (accepted findings; listed as suppressed, never dropped silently):
   .ondelan-scanignore   Gitignore-style globs. Each glob needs a reason
                         (# reason: ... on the previous line, or glob # reason: ...).
+                        A matching path is skipped for every check.
   ondelan-ignore        Inline, same line or previous line:
                         ondelan-ignore <check-id> -- reason: ...
                         (reason required, at least 3 characters).
+                        Prefer this for one historical DROP TABLE or one
+                        public Edge handler. SQL example:
+                        -- ondelan-ignore destructive-prod -- reason: already-applied cleanup
+                        There is no sidecar file that suppresses one check
+                        on one path; .ondelan-scanignore skips every check.
 
   ondelan-scan init --agent ${AGENT_KINDS.join("|")} [--path <dir>] [--dry-run]
                         Create missing agent/MCP files. cursor|claude|all also install the

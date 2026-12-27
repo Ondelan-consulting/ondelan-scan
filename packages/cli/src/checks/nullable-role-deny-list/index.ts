@@ -2,83 +2,95 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { finding, type Check, type Finding } from "../types.js";
+import { parseLeadingCall, unwrapSelectCall } from "../_shared/sql-nullability.js";
 import {
   DENY_VOCAB,
   ROLE_HELPER,
   evidenceInFunction,
   isJwtCallable,
+  matchingParen,
+  plpgsqlAssignments,
+  plpgsqlIfBranchEnd,
+  plpgsqlThenAt,
   replaySqlFunctions,
 } from "../_shared/sql-functions.js";
 
-function thenAtDepth(src: string, from: number): number {
-  let depth = 0;
-  let inS = false;
-  let inD = false;
-  for (let i = from; i < src.length; i++) {
-    const c = src[i];
-    if (inS) {
-      if (c === "'" && src[i + 1] === "'") {
-        i += 1;
-        continue;
-      }
-      if (c === "'") inS = false;
-      continue;
-    }
-    if (inD) {
-      if (c === '"' && src[i + 1] === '"') {
-        i += 1;
-        continue;
-      }
-      if (c === '"') inD = false;
-      continue;
-    }
-    if (c === "'") {
-      inS = true;
-      continue;
-    }
-    if (c === '"') {
-      inD = true;
-      continue;
-    }
-    if (c === "(") depth += 1;
-    else if (c === ")") depth = Math.max(0, depth - 1);
-    else if (depth === 0 && /^THEN\b/i.test(src.slice(i))) return i;
-  }
-  return -1;
+function startsWithCoalesce(expr: string): boolean {
+  return /^COALESCE\s*\(/i.test(unwrapSelectCall(expr));
 }
 
-function assignedRoleVars(body: string): Map<string, number> {
-  const out = new Map<string, number>();
-  const re =
-    /\b([a-zA-Z_][\w]*)\s*:=\s*(?:[a-zA-Z_][\w]*\.)?(?:current_user_[\w]*role|get_role|auth_role|user_role|my_role|jwt_role|member_role|org_role|app_role|[\w]+_user_role|[\w]+_org_role)\s*\(/gi;
+function rhsIsDirectRoleHelper(rhs: string): boolean {
+  if (startsWithCoalesce(rhs)) return false;
+  const t = unwrapSelectCall(rhs);
+  const call = parseLeadingCall(t);
+  if (!call || call.rest) return false;
+  ROLE_HELPER.lastIndex = 0;
+  return ROLE_HELPER.test(`${call.name}(`);
+}
+
+interface RoleAsg {
+  name: string;
+  index: number;
+  nullable: boolean;
+}
+
+function roleAssignments(body: string): RoleAsg[] {
+  const out: RoleAsg[] = [];
+  for (const a of plpgsqlAssignments(body)) {
+    out.push({ name: a.name, index: a.index, nullable: rhsIsDirectRoleHelper(a.rhs) });
+  }
+  const into = /\bSELECT\b([\s\S]{0,400}?)\bINTO\s+([a-zA-Z_][\w]*)/gi;
   let m: RegExpExecArray | null;
-  while ((m = re.exec(body)) !== null) out.set(m[1]!.toLowerCase(), m.index);
+  while ((m = into.exec(body)) !== null) {
+    const selectList = (m[1] ?? "").trim();
+    out.push({
+      name: m[2]!.toLowerCase(),
+      index: m.index,
+      nullable: rhsIsDirectRoleHelper(`SELECT ${selectList}`),
+    });
+  }
+  out.sort((a, b) => a.index - b.index);
+  return out;
+}
+
+function nullableVarsAt(asgs: RoleAsg[], pos: number): Set<string> {
+  const last = new Map<string, boolean>();
+  for (const a of asgs) {
+    if (a.index >= pos) break;
+    last.set(a.name, a.nullable);
+  }
+  const out = new Set<string>();
+  for (const [k, v] of last) if (v) out.add(k);
   return out;
 }
 
 const ROLE_NAME =
   "(?:current_user_[\\w]*role|get_role|auth_role|user_role|my_role|jwt_role|member_role|org_role|app_role|[\\w]+_user_role|[\\w]+_org_role)";
 
-function isNullGuarded(condition: string, varNames: Set<string>): boolean {
-  if (
-    new RegExp(
-      `COALESCE\\s*\\(\\s*(?:SELECT\\s+)?(?:[a-zA-Z_][\\w]*\\.)?${ROLE_NAME}\\s*\\(`,
-      "i",
-    ).test(condition)
-  ) {
-    return true;
+function coalesceWrapsRoleOrVar(condition: string, varNames: Set<string>): boolean {
+  const re = /\bCOALESCE\s*\(/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(condition)) !== null) {
+    const close = matchingParen(condition, m.index + m[0].length - 1);
+    if (close < 0) continue;
+    const inside = condition.slice(m.index + m[0].length, close);
+    const first = inside.split(",")[0] ?? inside;
+    const inner = unwrapSelectCall(first);
+    ROLE_HELPER.lastIndex = 0;
+    if (ROLE_HELPER.test(inner)) return true;
+    const call = parseLeadingCall(inner);
+    if (call && ROLE_HELPER.test(`${call.name}(`)) return true;
+    for (const v of varNames) {
+      if (new RegExp(`^${v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(inner.trim())) return true;
+    }
   }
   if (
-    new RegExp(
-      `(?:[a-zA-Z_][\\w]*\\.)?${ROLE_NAME}\\s*\\([^)]*\\)\\s*IS\\s+NULL`,
-      "i",
-    ).test(condition)
+    new RegExp(`(?:[a-zA-Z_][\\w]*\\.)?${ROLE_NAME}\\s*\\([^)]*\\)\\s*IS\\s+NULL`, "i").test(condition)
   ) {
     return true;
   }
   for (const v of varNames) {
     const ident = v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    if (new RegExp(`COALESCE\\s*\\(\\s*${ident}\\b`, "i").test(condition)) return true;
     if (new RegExp(`\\b${ident}\\s+IS\\s+NULL`, "i").test(condition)) return true;
   }
   return false;
@@ -112,7 +124,7 @@ const check: Check = {
     severity: "high",
     category: "rls-leaks",
     description:
-      "SECURITY DEFINER bodies that deny with `role NOT IN (...)` or `NOT (role IN (...))`. NULL compared with IN is unknown, so non-members skip the deny branch.",
+      "SECURITY DEFINER bodies that deny with `role NOT IN (...)` or `NOT (role IN (...))`. NULL compared with IN is unknown, so non-members skip the deny branch. Also tracks a direct assignment of a role helper into a local variable (`:=`, DECLARE initializer, or `SELECT … INTO`).",
     modes: ["static"],
     references: [
       {
@@ -131,19 +143,19 @@ const check: Check = {
       if (!fn.securityDefiner) continue;
       if (!isJwtCallable(fn)) continue;
       const body = fn.body;
-      const vars = assignedRoleVars(body);
-      const varNames = new Set(vars.keys());
+      const asgs = roleAssignments(body);
       const ifRe = /\bIF\b/gi;
       let m: RegExpExecArray | null;
       while ((m = ifRe.exec(body)) !== null) {
-        const thenAt = thenAtDepth(body, m.index + 2);
+        const thenAt = plpgsqlThenAt(body, m.index + 2);
         if (thenAt < 0) continue;
         const condition = body.slice(m.index + 2, thenAt);
-        if (!conditionMentionsRole(condition, varNames)) continue;
+        const vars = nullableVarsAt(asgs, m.index);
+        if (!conditionMentionsRole(condition, vars)) continue;
         const shape = nullBypassShape(condition);
         if (!shape) continue;
-        if (isNullGuarded(condition, varNames)) continue;
-        const afterThen = body.slice(thenAt, thenAt + 320);
+        if (coalesceWrapsRoleOrVar(condition, vars)) continue;
+        const afterThen = body.slice(thenAt, plpgsqlIfBranchEnd(body, thenAt));
         if (!DENY_VOCAB.test(afterThen)) continue;
         findings.push(
           finding(check.meta, {

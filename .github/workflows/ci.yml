@@ -107,6 +107,7 @@ jobs:
           "$BIN" --list-checks | grep -q skill-binaries
           "$BIN" --list-checks | grep -q pg-catalog-sql-keywords
           "$BIN" --list-checks | grep -q silent-secret-read
+          "$BIN" --list-checks | grep -q nullable-bool-auth-gate
           mkdir -p /tmp/ondelan-mcp-pack-test
           cd /tmp/ondelan-mcp-pack-test
           npm init -y >/dev/null
