@@ -39,6 +39,11 @@ const STATIC_IDS = [
   "ssrf-user-fetch",
   "jwt-unverified",
   "sensitive-route-rate-limit",
+  "pg-catalog-sql-keywords",
+  "nullable-role-deny-list",
+  "unbounded-definer-payload",
+  "service-role-storage-authz",
+  "silent-secret-read",
 ] as const;
 
 describe("check loader", () => {

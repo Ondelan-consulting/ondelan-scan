@@ -182,6 +182,11 @@ const STATIC_CASES: CheckCase[] = [
   { id: "s17-malicious-skill-text", file: ".claude/skills/demo/SKILL.md", severity: "critical" },
   { id: "s7-client-supplied-id", file: "src/admin.ts", severity: "high" },
   { id: "skill-binaries", file: ".claude/skills/demo/payload.dll", severity: "critical" },
+  { id: "pg-catalog-sql-keywords", file: "supabase/migrations/001.sql", severity: "high" },
+  { id: "nullable-role-deny-list", file: "supabase/migrations/001.sql", severity: "high" },
+  { id: "unbounded-definer-payload", file: "supabase/migrations/001.sql", severity: "medium" },
+  { id: "service-role-storage-authz", file: "supabase/functions/read-doc/index.ts", severity: "high" },
+  { id: "silent-secret-read", file: "supabase/functions/cron-worker/index.ts", severity: "medium" },
 ];
 
 describe("e2e matrix: every static check (vulnerable + safe)", () => {

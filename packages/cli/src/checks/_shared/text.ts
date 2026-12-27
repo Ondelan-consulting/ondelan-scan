@@ -24,6 +24,55 @@ export function has(content: string, re: RegExp): boolean {
   return re.test(content);
 }
 
+/**
+ * Replace comments with spaces (newlines kept) so regex indexes still map to
+ * the original source. JSDoc examples must not trigger detectors.
+ */
+export function blankCodeComments(src: string): string {
+  const out: string[] = [];
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    const n = src[i + 1];
+    if (c === "/" && n === "/") {
+      const nl = src.indexOf("\n", i);
+      const end = nl === -1 ? src.length : nl;
+      out.push(" ".repeat(end - i));
+      i = end;
+      continue;
+    }
+    if (c === "/" && n === "*") {
+      const end = src.indexOf("*/", i + 2);
+      const close = end === -1 ? src.length : end + 2;
+      const block = src.slice(i, close);
+      out.push(block.replace(/[^\n]/g, " "));
+      i = close;
+      continue;
+    }
+    if (c === "'" || c === "\"" || c === "`") {
+      const q = c;
+      let j = i + 1;
+      while (j < src.length) {
+        if (src[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (src[j] === q) {
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      out.push(src.slice(i, j));
+      i = j;
+      continue;
+    }
+    out.push(c ?? "");
+    i += 1;
+  }
+  return out.join("");
+}
+
 /** Strip line and block comments. Strings are left intact enough for detectors. */
 export function stripCodeComments(src: string): string {
   let out = "";
@@ -152,3 +201,79 @@ export const STRIPE_IDEMPOTENCY =
 
 export const RAW_BODY =
   /\.text\s*\(\s*\)|rawBody|getRawBody|buffer\s*\(\s*req|req\.body\b/;
+
+export function matchingPair(src: string, openIndex: number): number {
+  const open = src[openIndex];
+  const close = open === "(" ? ")" : open === "{" ? "}" : open === "[" ? "]" : "";
+  if (!close) return -1;
+  let depth = 0;
+  let inS = false;
+  let inD = false;
+  let inT = false;
+  for (let i = openIndex; i < src.length; i++) {
+    const c = src[i];
+    if (inS) {
+      if (c === "\\") {
+        i += 1;
+        continue;
+      }
+      if (c === "'") inS = false;
+      continue;
+    }
+    if (inD) {
+      if (c === "\\") {
+        i += 1;
+        continue;
+      }
+      if (c === '"') inD = false;
+      continue;
+    }
+    if (inT) {
+      if (c === "\\") {
+        i += 1;
+        continue;
+      }
+      if (c === "`") inT = false;
+      continue;
+    }
+    if (c === "'") {
+      inS = true;
+      continue;
+    }
+    if (c === '"') {
+      inD = true;
+      continue;
+    }
+    if (c === "`") {
+      inT = true;
+      continue;
+    }
+    if (c === open) depth += 1;
+    else if (c === close) {
+      depth -= 1;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/** Span of the HTTP handler body (Deno.serve callback or exported GET/POST/...). */
+export function handlerSpan(src: string): { start: number; end: number } | undefined {
+  const starts = [
+    /Deno\.serve\s*\(/,
+    /export\s+async\s+function\s+(?:GET|POST|PUT|PATCH|DELETE)\b/,
+    /export\s+function\s+(?:GET|POST|PUT|PATCH|DELETE)\b/,
+    /export\s+const\s+(?:GET|POST|PUT|PATCH|DELETE)\s*=/,
+  ];
+  let hit = -1;
+  for (const re of starts) {
+    const idx = src.search(re);
+    if (idx >= 0 && (hit < 0 || idx < hit)) hit = idx;
+  }
+  if (hit < 0) return undefined;
+  const brace = src.indexOf("{", hit);
+  if (brace < 0) return undefined;
+  const end = matchingPair(src, brace);
+  if (end < 0) return undefined;
+  return { start: brace, end };
+}

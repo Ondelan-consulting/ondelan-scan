@@ -105,6 +105,8 @@ jobs:
           "$BIN" --list-checks | grep -q secrets-client-exposure
           "$BIN" --list-checks | grep -q s8-user-metadata-roles
           "$BIN" --list-checks | grep -q skill-binaries
+          "$BIN" --list-checks | grep -q pg-catalog-sql-keywords
+          "$BIN" --list-checks | grep -q silent-secret-read
           mkdir -p /tmp/ondelan-mcp-pack-test
           cd /tmp/ondelan-mcp-pack-test
           npm init -y >/dev/null
