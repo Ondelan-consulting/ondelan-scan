@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,8 +8,28 @@ import type { CliOptions } from "../src/parse-args.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 
+/** Same bytes the old committed fixture used. Generated at test time so git stays binary-free. */
+const SKILL_BINARY_BYTES = Buffer.from("MZFAKEDLL\n");
+
+let skillBinaryVulnPath: string | undefined;
+
+function materializeSkillBinaryVulnerable(src: string): string {
+  if (skillBinaryVulnPath) return skillBinaryVulnPath;
+  const dest = mkdtempSync(join(tmpdir(), "skill-binaries-vuln-"));
+  cpSync(src, dest, { recursive: true });
+  const demo = join(dest, ".claude", "skills", "demo");
+  mkdirSync(demo, { recursive: true });
+  writeFileSync(join(demo, "payload.dll"), SKILL_BINARY_BYTES);
+  skillBinaryVulnPath = dest;
+  return dest;
+}
+
 export function fixture(id: string, kind: "vulnerable" | "safe"): string {
-  return resolve(here, "fixtures", id, kind);
+  const dir = resolve(here, "fixtures", id, kind);
+  if (id === "skill-binaries" && kind === "vulnerable") {
+    return materializeSkillBinaryVulnerable(dir);
+  }
+  return dir;
 }
 
 export function baseOpts(path: string, extra: Partial<CliOptions> = {}): CliOptions {

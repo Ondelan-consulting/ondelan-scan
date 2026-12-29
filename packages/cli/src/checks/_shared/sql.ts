@@ -102,39 +102,85 @@ export interface SchemaSnapshot {
   dropped: Set<string>;
 }
 
+/**
+ * PostgreSQL dollar-quote opener at `i`: `$$` or `$tag$`.
+ * Tag starts with a letter or underscore, then alnum/underscore (not `$1`).
+ */
+export function dollarTagAt(sql: string, i: number): string | undefined {
+  if (sql[i] !== "$") return undefined;
+  if (sql[i + 1] === "$") return "$$";
+  const m = /^\$[A-Za-z_][A-Za-z0-9_]*\$/.exec(sql.slice(i));
+  return m?.[0];
+}
+
+function skipQuoted(sql: string, i: number, q: "'" | '"'): number {
+  let j = i + 1;
+  while (j < sql.length) {
+    if (sql[j] === q && sql[j + 1] === q) {
+      j += 2;
+      continue;
+    }
+    if (sql[j] === q) return j + 1;
+    j += 1;
+  }
+  return sql.length;
+}
+
 export function stripSqlComments(sql: string): string {
   let out = "";
   let i = 0;
+  let dollar: string | undefined;
   while (i < sql.length) {
+    if (dollar && sql.startsWith(dollar, i)) {
+      out += dollar;
+      i += dollar.length;
+      dollar = undefined;
+      continue;
+    }
     if (sql.startsWith("--", i)) {
       const nl = sql.indexOf("\n", i);
-      out += nl === -1 ? "" : "\n";
-      i = nl === -1 ? sql.length : nl;
+      const close = dollar ? sql.indexOf(dollar, i) : -1;
+      let end = sql.length;
+      if (nl !== -1) end = Math.min(end, nl);
+      if (close !== -1) end = Math.min(end, close);
+      if (nl !== -1 && nl === end) {
+        out += "\n";
+        i = nl;
+      } else {
+        i = end;
+      }
       continue;
     }
     if (sql.startsWith("/*", i)) {
-      const end = sql.indexOf("*/", i + 2);
+      const endC = sql.indexOf("*/", i + 2);
+      const close = dollar ? sql.indexOf(dollar, i) : -1;
       out += " ";
-      i = end === -1 ? sql.length : end + 2;
+      if (endC === -1) {
+        i = close === -1 ? sql.length : close;
+        continue;
+      }
+      if (close !== -1 && close < endC) {
+        i = close;
+        continue;
+      }
+      i = endC + 2;
       continue;
     }
     const q = sql[i];
     if (q === "'" || q === "\"") {
-      let j = i + 1;
-      while (j < sql.length) {
-        if (sql[j] === q && sql[j + 1] === q) {
-          j += 2;
-          continue;
-        }
-        if (sql[j] === q) {
-          j += 1;
-          break;
-        }
-        j += 1;
-      }
-      out += sql.slice(i, j);
-      i = j;
+      const next = skipQuoted(sql, i, q);
+      out += sql.slice(i, next);
+      i = next;
       continue;
+    }
+    if (!dollar) {
+      const tag = dollarTagAt(sql, i);
+      if (tag) {
+        out += tag;
+        i += tag.length;
+        dollar = tag;
+        continue;
+      }
     }
     out += sql[i];
     i += 1;
@@ -648,23 +694,17 @@ function fillPolicyPredicates(p: ParsedPolicy): ParsedPolicy {
 }
 
 function parseDollarBody(sql: string, from: number): string {
-  const slice = sql.slice(from);
-  const tag = /^(\$[a-zA-Z_]*\$)/.exec(slice);
+  const start = skipWs(sql, from);
+  const tag = dollarTagAt(sql, start);
   if (tag) {
-    const closer = slice.indexOf(tag[1]!, tag[1]!.length);
-    if (closer === -1) return slice.slice(tag[1]!.length);
-    return slice.slice(tag[1]!.length, closer);
+    const closer = sql.indexOf(tag, start + tag.length);
+    if (closer === -1) return sql.slice(start + tag.length);
+    return sql.slice(start + tag.length, closer);
   }
-  if (slice.startsWith("'")) {
-    let i = 1;
-    while (i < slice.length) {
-      if (slice[i] === "'" && slice[i + 1] === "'") {
-        i += 2;
-        continue;
-      }
-      if (slice[i] === "'") return slice.slice(1, i);
-      i += 1;
-    }
+  if (sql[start] === "'") {
+    const end = skipQuoted(sql, start, "'");
+    if (end > start + 1 && sql[end - 1] === "'") return sql.slice(start + 1, end - 1);
+    return sql.slice(start + 1);
   }
   return "";
 }
@@ -902,10 +942,10 @@ function statementEnd(sql: string, from: number): number {
       continue;
     }
     if (c === "$") {
-      const tag = /^(\$[a-zA-Z_]*\$)/.exec(sql.slice(i));
-      if (tag?.[1]) {
-        dollar = tag[1];
-        i += tag[1].length;
+      const tag = dollarTagAt(sql, i);
+      if (tag) {
+        dollar = tag;
+        i += tag.length;
         continue;
       }
     }
@@ -942,22 +982,20 @@ export function extractBalanced(sql: string, openParenIndex: number): string {
   let depth = 0;
   let i = openParenIndex;
   while (i < sql.length) {
+    const tag = dollarTagAt(sql, i);
+    if (tag) {
+      const close = sql.indexOf(tag, i + tag.length);
+      i = close === -1 ? sql.length : close + tag.length;
+      continue;
+    }
     const c = sql[i];
     if (c === "(") depth += 1;
     else if (c === ")") {
       depth -= 1;
       if (depth === 0) return sql.slice(openParenIndex + 1, i);
     } else if (c === "'" || c === "\"") {
-      const q = c;
-      i += 1;
-      while (i < sql.length) {
-        if (sql[i] === q && sql[i + 1] === q) {
-          i += 2;
-          continue;
-        }
-        if (sql[i] === q) break;
-        i += 1;
-      }
+      i = skipQuoted(sql, i, c);
+      continue;
     }
     i += 1;
   }

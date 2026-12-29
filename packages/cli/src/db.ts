@@ -18,7 +18,43 @@ const SESSION_SQL = {
 export type SqlQueryFn = (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
 
 function stripSqlComments(sql: string): string {
-  return sql.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ");
+  let out = "";
+  let i = 0;
+  while (i < sql.length) {
+    if (sql.startsWith("--", i)) {
+      const nl = sql.indexOf("\n", i);
+      out += nl === -1 ? "" : "\n";
+      i = nl === -1 ? sql.length : nl;
+      continue;
+    }
+    if (sql.startsWith("/*", i)) {
+      const end = sql.indexOf("*/", i + 2);
+      out += " ";
+      i = end === -1 ? sql.length : end + 2;
+      continue;
+    }
+    const q = sql[i];
+    if (q === "'" || q === "\"") {
+      let j = i + 1;
+      while (j < sql.length) {
+        if (sql[j] === q && sql[j + 1] === q) {
+          j += 2;
+          continue;
+        }
+        if (sql[j] === q) {
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      out += sql.slice(i, j);
+      i = j;
+      continue;
+    }
+    out += sql[i];
+    i += 1;
+  }
+  return out;
 }
 
 /**

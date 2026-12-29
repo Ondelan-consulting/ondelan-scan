@@ -30,3 +30,7 @@ updates:
       github-actions:
         patterns:
           - "*"
+  - package-ecosystem: docker
+    directory: "/distribution/docker"
+    schedule:
+      interval: weekly

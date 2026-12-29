@@ -1,0 +1,3 @@
+# Default reviewer. Branch protection still has to require a review before merge
+# (repo setting; this file alone does not raise the Scorecard Code-Review check).
+* @jrking365
