@@ -100,6 +100,13 @@ describe("Round 5 docs", () => {
     expect(action).toContain(
       "github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c",
     );
+    expect(action).toMatch(/node-version:\s*"24"/);
+
+    const ciYml = readFileSync(join(repoRoot, ".github/workflows/ci.yml"), "utf8");
+    expect(ciYml).toMatch(/node:\s*\[20,\s*24\]/);
+    expect(ciYml).toContain("GitHub Action path");
+    expect(ciYml).toContain("npm ci --ignore-scripts");
+    expect(ciYml).toContain("packages/cli/dist/cli.js");
 
     const readme = readFileSync(join(repoRoot, "README.md"), "utf8");
     expect(readme).toContain("uses: Ondelan-consulting/ondelan-scan@v0");
@@ -129,16 +136,43 @@ describe("Round 5 docs", () => {
     const dependabot = readFileSync(join(repoRoot, ".github/dependabot.yml"), "utf8");
     expect(dependabot).toContain("npm-minor-patch");
     expect(dependabot).toContain("github-actions:");
+    expect(dependabot).toContain("package-ecosystem: docker");
+    expect(dependabot).toContain("/distribution/docker");
+
+    expect(readFileSync(join(repoRoot, ".github/workflows/release.yml"), "utf8")).toContain(
+      "registry-url: https://registry.npmjs.org",
+    );
+    expect(readFileSync(join(repoRoot, ".github/workflows/release-mcp.yml"), "utf8")).toContain(
+      "registry-url: https://registry.npmjs.org",
+    );
+    expect(
+      existsSync(
+        join(
+          repoRoot,
+          "packages/cli/tests/fixtures/skill-binaries/vulnerable/.claude/skills/demo/payload.dll",
+        ),
+      ),
+    ).toBe(false);
+    expect(readFileSync(join(repoRoot, "distribution/docker/Dockerfile"), "utf8")).toMatch(
+      /node:24-bookworm-slim@sha256:[0-9a-f]{64}/,
+    );
+    expect(existsSync(join(repoRoot, ".github/CODEOWNERS"))).toBe(true);
+    expect(readFileSync(join(repoRoot, ".github/ISSUE_TEMPLATE/config.yml"), "utf8")).not.toContain(
+      "$149",
+    );
 
     const checkoutPin = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1";
+    const codeqlPin = "github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c";
     for (const rel of [
       ".github/workflows/ci.yml",
       ".github/workflows/pages.yml",
       ".github/workflows/release.yml",
       ".github/workflows/scorecard.yml",
+      ".github/workflows/codeql.yml",
     ]) {
       expect(readFileSync(join(repoRoot, rel), "utf8")).toContain(checkoutPin);
     }
+    expect(readFileSync(join(repoRoot, ".github/workflows/codeql.yml"), "utf8")).toContain(codeqlPin);
     const scorecard = readFileSync(join(repoRoot, ".github/workflows/scorecard.yml"), "utf8");
     expect(scorecard).toContain(
       "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9",

@@ -1,0 +1,5 @@
+name: ondelan-scan
+paths-ignore:
+  - packages/cli/tests/fixtures/**
+  - apps/web/dist/**
+  - "**/node_modules/**"

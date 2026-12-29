@@ -4,7 +4,7 @@
 import type { IndexedFile } from "../../walk.js";
 import { evidence } from "../../walk.js";
 import { isNonProductionPath } from "./skip-paths.js";
-import { extractBalanced, stripSqlComments } from "./sql.js";
+import { dollarTagAt, extractBalanced, stripSqlComments } from "./sql.js";
 
 /**
  * Last-CREATE-wins replay of SQL functions and EXECUTE grants across ordered
@@ -86,13 +86,13 @@ function skipWs(sql: string, i: number): number {
 }
 
 function parseDollarBody(sql: string, from: number): { body: string; end: number } {
-  const slice = sql.slice(from);
-  const tag = /^(\$[a-zA-Z_]*\$)/.exec(slice);
-  if (tag?.[1]) {
-    const closer = slice.indexOf(tag[1], tag[1].length);
-    if (closer === -1) return { body: slice.slice(tag[1].length), end: sql.length };
-    return { body: slice.slice(tag[1].length, closer), end: from + closer + tag[1].length };
+  const tag = dollarTagAt(sql, from);
+  if (tag) {
+    const closer = sql.indexOf(tag, from + tag.length);
+    if (closer === -1) return { body: sql.slice(from + tag.length), end: sql.length };
+    return { body: sql.slice(from + tag.length, closer), end: closer + tag.length };
   }
+  const slice = sql.slice(from);
   if (slice.startsWith("'")) {
     let i = 1;
     while (i < slice.length) {
@@ -396,10 +396,10 @@ function quotedRegions(sql: string): boolean[] {
       continue;
     }
     if (c === "$") {
-      const tag = /^\$[a-zA-Z_]*\$/.exec(sql.slice(i));
-      if (tag?.[0]) {
-        const close = sql.indexOf(tag[0], i + tag[0].length);
-        const end = close === -1 ? sql.length : close + tag[0].length;
+      const tag = dollarTagAt(sql, i);
+      if (tag) {
+        const close = sql.indexOf(tag, i + tag.length);
+        const end = close === -1 ? sql.length : close + tag.length;
         mask.fill(true, i, end);
         i = end;
         continue;
@@ -412,8 +412,10 @@ function quotedRegions(sql: string): boolean[] {
 
 function parseSqlStringArg(raw: string): string | undefined {
   const s = raw.trim();
-  const dol = /^(\$[a-zA-Z_]*\$)([\s\S]*)\1$/.exec(s);
-  if (dol?.[2] !== undefined) return dol[2];
+  const tag = dollarTagAt(s, 0);
+  if (tag && s.endsWith(tag) && s.length >= tag.length * 2) {
+    return s.slice(tag.length, s.length - tag.length);
+  }
   if (!s.startsWith("'")) return undefined;
   let out = "";
   for (let i = 1; i < s.length; i++) {

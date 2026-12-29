@@ -11,14 +11,19 @@ permissions:
 
 jobs:
   check:
-    name: lint · typecheck · test · build · secrets · pack
+    name: lint · typecheck · test · build · secrets · pack (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # 20 = engines floor (npx). 24 = Active LTS and action.yml.
+        node: [20, 24]
     services:
       postgres:
-        image: postgres:16
+        image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_USER: postgres
@@ -42,7 +47,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 20
+          node-version: ${{ matrix.node }}
           cache: npm
 
       - name: Install
@@ -113,3 +118,40 @@ jobs:
           npm init -y >/dev/null
           npm install "/tmp/${TARBALL}" "/tmp/${MCP_TARBALL}" --omit=dev
           test -x ./node_modules/.bin/ondelan-scan-mcp
+
+  # Same steps as action.yml (Node 24, npm ci --ignore-scripts, build CLI, scan).
+  action:
+    name: GitHub Action path
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: npm ci --ignore-scripts, build, scan fixture
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts
+          npm run build -w ondelan-scan
+          FIXTURE="$PWD/packages/cli/tests/fixtures/supabase-policy-too-broad/vulnerable"
+          STDOUT="${RUNNER_TEMP:-/tmp}/ondelan-stdout.txt"
+          set +e
+          node "$PWD/packages/cli/dist/cli.js" --path "$FIXTURE" --format sarif --fail-on high --no-write >"$STDOUT"
+          CODE=$?
+          set -e
+          if [ "$CODE" -eq 0 ]; then
+            echo "expected non-zero exit on critical findings" >&2
+            exit 1
+          fi
+          python3 -c "import json,sys; doc=json.load(open(sys.argv[1])); assert doc.get('runs')" "$STDOUT"
+

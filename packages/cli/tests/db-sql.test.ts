@@ -10,4 +10,8 @@ describe("assertReadOnlySelect", () => {
   it("rejects GRANT hidden in a comment-stripped mutating verb", () => {
     expect(() => assertReadOnlySelect("GRANT ALL ON public.t TO anon")).toThrow();
   });
+
+  it("does not treat -- inside a string as a comment", () => {
+    expect(() => assertReadOnlySelect("SELECT '--' AS note")).not.toThrow();
+  });
 });

@@ -66,7 +66,8 @@ describe("release-mcp.yml", () => {
     expect(yml).toMatch(/tags:\s*\n\s*-\s*"mcp-v\[0-9\]\+\.\[0-9\]\+\.\[0-9\]\+\*"/);
     expect(yml).not.toMatch(/-\s*"mcp-v\*"/);
     expect(yml).toMatch(/node-version:\s*24/);
-    expect(yml).not.toMatch(/registry-url/);
+    expect(yml).toMatch(/registry-url:\s*https:\/\/registry\.npmjs\.org/);
+    expect(yml).not.toMatch(/secrets\.(NPM_TOKEN|NODE_AUTH_TOKEN)/);
     expect(yml).toMatch(/id-token:\s*write/);
     expect(yml).toMatch(/contents:\s*read/);
     expect(yml).toMatch(/npm audit --audit-level=moderate/);
