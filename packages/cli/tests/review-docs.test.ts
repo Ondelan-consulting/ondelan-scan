@@ -6,6 +6,18 @@ import { describe, expect, it } from "vitest";
 const here = fileURLToPath(new URL(".", import.meta.url));
 const repoRoot = resolve(here, "../../..");
 
+/**
+ * Digest-pinned official Node bookworm-slim majors accepted for the MCP image.
+ * Node 20 reached EOL in April 2026. Even majors are the LTS line through 26.
+ * From Node 27 onward every release line becomes LTS, so a future Dependabot
+ * bump to 27+ stays valid without rewriting this check.
+ */
+function isSupportedNodeLtsMajor(major: number): boolean {
+  if (!Number.isInteger(major) || major < 22) return false;
+  if (major >= 27) return true;
+  return major % 2 === 0;
+}
+
 describe("Round 5 docs", () => {
   it("README has a 60-second quickstart, Limitations, and prefix+last4 redaction", () => {
     const readme = readFileSync(join(repoRoot, "README.md"), "utf8");
@@ -103,10 +115,13 @@ describe("Round 5 docs", () => {
     expect(action).toMatch(/node-version:\s*"24"/);
 
     const ciYml = readFileSync(join(repoRoot, ".github/workflows/ci.yml"), "utf8");
-    expect(ciYml).toMatch(/node:\s*\[20,\s*24\]/);
+    expect(ciYml).toMatch(/node:\s*\[20,\s*24,\s*26\]/);
     expect(ciYml).toContain("GitHub Action path");
     expect(ciYml).toContain("npm ci --ignore-scripts");
     expect(ciYml).toContain("packages/cli/dist/cli.js");
+    expect(ciYml).toContain("Docker MCP image");
+    expect(ciYml).toContain("distribution/docker/Dockerfile");
+    expect(ciYml).toContain("ondelan-scan:ci");
 
     const readme = readFileSync(join(repoRoot, "README.md"), "utf8");
     expect(readme).toContain("uses: Ondelan-consulting/ondelan-scan@v0");
@@ -153,9 +168,11 @@ describe("Round 5 docs", () => {
         ),
       ),
     ).toBe(false);
-    expect(readFileSync(join(repoRoot, "distribution/docker/Dockerfile"), "utf8")).toMatch(
-      /node:24-bookworm-slim@sha256:[0-9a-f]{64}/,
-    );
+    const dockerfile = readFileSync(join(repoRoot, "distribution/docker/Dockerfile"), "utf8");
+    const from = dockerfile.match(/^FROM node:(\d+)-bookworm-slim@sha256:([0-9a-f]{64})\s*$/m);
+    expect(from).not.toBeNull();
+    const dockerMajor = Number(from?.[1]);
+    expect(isSupportedNodeLtsMajor(dockerMajor)).toBe(true);
     expect(existsSync(join(repoRoot, ".github/CODEOWNERS"))).toBe(true);
     expect(readFileSync(join(repoRoot, ".github/ISSUE_TEMPLATE/config.yml"), "utf8")).not.toContain(
       "$149",
@@ -180,6 +197,17 @@ describe("Round 5 docs", () => {
     expect(scorecard).toContain(
       "github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c",
     );
+  });
+
+  it("accepts digest-pinned supported LTS majors and rejects EOL or odd Current lines before 27", () => {
+    expect(isSupportedNodeLtsMajor(20)).toBe(false);
+    expect(isSupportedNodeLtsMajor(21)).toBe(false);
+    expect(isSupportedNodeLtsMajor(22)).toBe(true);
+    expect(isSupportedNodeLtsMajor(24)).toBe(true);
+    expect(isSupportedNodeLtsMajor(25)).toBe(false);
+    expect(isSupportedNodeLtsMajor(26)).toBe(true);
+    expect(isSupportedNodeLtsMajor(27)).toBe(true);
+    expect(isSupportedNodeLtsMajor(28)).toBe(true);
   });
 
   it("demo transcript can be regenerated from scripts/record-demo.sh", () => {
