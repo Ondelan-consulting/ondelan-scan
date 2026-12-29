@@ -100,6 +100,13 @@ describe("Round 5 docs", () => {
     expect(action).toContain(
       "github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c",
     );
+    expect(action).toMatch(/node-version:\s*"24"/);
+
+    const ciYml = readFileSync(join(repoRoot, ".github/workflows/ci.yml"), "utf8");
+    expect(ciYml).toMatch(/node:\s*\[20,\s*24\]/);
+    expect(ciYml).toContain("GitHub Action path");
+    expect(ciYml).toContain("npm ci --ignore-scripts");
+    expect(ciYml).toContain("packages/cli/dist/cli.js");
 
     const readme = readFileSync(join(repoRoot, "README.md"), "utf8");
     expect(readme).toContain("uses: Ondelan-consulting/ondelan-scan@v0");
