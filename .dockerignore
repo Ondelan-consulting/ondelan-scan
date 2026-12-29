@@ -1,0 +1,13 @@
+.git
+.github
+**/node_modules
+**/dist
+coverage
+.turbo
+.cache
+**/*.log
+.DS_Store
+.vscode
+.idea
+packages/cli/tests
+packages/mcp/tests

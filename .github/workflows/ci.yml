@@ -19,8 +19,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 20 = engines floor (npx). 24 = Active LTS and action.yml.
-        node: [20, 24]
+        # 20 = engines floor (npx). 24 = Action / release (maintenance LTS).
+        # 26 = Active LTS and the Docker MCP image.
+        node: [20, 24, 26]
     services:
       postgres:
         image: postgres:16@sha256:8c56a5f8982cf54400049fdfa1887ac6c3894f9a3c2e1c96646a69a7b9751084
@@ -119,7 +120,7 @@ jobs:
           npm install "/tmp/${TARBALL}" "/tmp/${MCP_TARBALL}" --omit=dev
           test -x ./node_modules/.bin/ondelan-scan-mcp
 
-  # Same steps as action.yml (Node 24, npm ci --ignore-scripts, build CLI, scan).
+  # Same steps as action.yml (setup-node 24, npm ci --ignore-scripts, build CLI, scan).
   action:
     name: GitHub Action path
     runs-on: ubuntu-latest
@@ -154,4 +155,99 @@ jobs:
             exit 1
           fi
           python3 -c "import json,sys; doc=json.load(open(sys.argv[1])); assert doc.get('runs')" "$STDOUT"
+
+  docker:
+    name: Docker MCP image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: docker build -f distribution/docker/Dockerfile -t ondelan-scan:ci .
+
+      - name: Image uses Node 26
+        run: |
+          set -euo pipefail
+          VER=$(docker run --rm --network none --entrypoint node ondelan-scan:ci -p "process.versions.node")
+          echo "image node ${VER}"
+          case "${VER}" in
+            26.*) ;;
+            *)
+              echo "expected Node 26 in the MCP image, got ${VER}" >&2
+              exit 1
+              ;;
+          esac
+
+      - name: MCP initialize over stdio
+        run: |
+          set -euo pipefail
+          INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}'
+          OUT="${RUNNER_TEMP:-/tmp}/mcp-init-out.json"
+          ERR="${RUNNER_TEMP:-/tmp}/mcp-init-err.txt"
+          set +e
+          printf '%s\n' "$INIT" | timeout 20 docker run --rm --network none -i ondelan-scan:ci >"$OUT" 2>"$ERR"
+          CODE=$?
+          set -e
+          # The server stays up on stdio; timeout (124) is fine if initialize already replied.
+          if [ "$CODE" -ne 0 ] && [ "$CODE" -ne 124 ]; then
+            echo "docker run failed with ${CODE}" >&2
+            cat "$ERR" >&2
+            cat "$OUT" >&2
+            exit 1
+          fi
+          python3 - "$OUT" "$ERR" <<'PY'
+          import json, re, sys
+          out_path, err_path = sys.argv[1], sys.argv[2]
+          raw = open(out_path, encoding="utf-8").read()
+          msgs = []
+          pos = 0
+          while True:
+              m = re.search(r"Content-Length:\s*(\d+)", raw[pos:], re.I)
+              if not m:
+                  break
+              length = int(m.group(1))
+              header_end = raw.find("\r\n\r\n", pos + m.start())
+              skip = 4
+              if header_end < 0:
+                  header_end = raw.find("\n\n", pos + m.start())
+                  skip = 2
+              if header_end < 0:
+                  break
+              start = header_end + skip
+              try:
+                  msgs.append(json.loads(raw[start:start + length]))
+              except json.JSONDecodeError:
+                  pass
+              pos = start + length
+          if not msgs:
+              for ln in raw.splitlines():
+                  s = ln.strip()
+                  if s.startswith("{"):
+                      try:
+                          msgs.append(json.loads(s))
+                      except json.JSONDecodeError:
+                          pass
+          if not msgs:
+              err = open(err_path, encoding="utf-8").read()
+              raise SystemExit(f"no JSON on MCP stdout\nstdout={raw[:800]!r}\nstderr={err[:800]!r}")
+          msg = msgs[-1]
+          if msg.get("id") != 1:
+              raise SystemExit(f"unexpected id: {msg!r}")
+          if msg.get("error"):
+              raise SystemExit(f"initialize error: {msg['error']!r}")
+          result = msg.get("result") or {}
+          name = (result.get("serverInfo") or {}).get("name")
+          if name != "ondelan-scan":
+              raise SystemExit(f"unexpected serverInfo.name: {name!r}")
+          proto = result.get("protocolVersion") or ""
+          if not str(proto).startswith("202"):
+              raise SystemExit(f"unexpected protocolVersion: {proto!r}")
+          print("initialize ok", proto, name)
+          PY
 
