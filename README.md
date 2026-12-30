@@ -95,7 +95,7 @@ A test runs this fixture and asserts the README listing count matches a real sca
 | RLS leaks | Tables without RLS in PostgREST-exposed schemas (`public` by default), `USING (true)`, authenticated policies with no `auth.uid()`, [CVE-2025-48757](https://nvd.nist.gov/vuln/detail/CVE-2025-48757), nullable role deny lists, unbounded definer payloads |
 | Stripe | Webhook skips `constructEvent` on the raw body, or has no `event.id` dedupe |
 | LLM spend | Provider calls with no auth, rate limit, or daily token cap |
-| Agents | Prompt injection concat/sinks, MCP shell/filesystem, SKILL.md that pipes a download to a shell |
+| Agents | Prompt injection concat/sinks, MCP shell/filesystem, SKILL.md that pipes a download to a shell, native binaries and covert scripts inside skill folders |
 | Config | `verify_jwt = false` + service key, roles from `user_metadata`, open Firebase rules, typosquat packages, service-role Storage before authz, swallowed secret-read errors, `pg_catalog` SQL-keyword calls, nullable boolean auth gates |
 | Live DB | `--db` read-only: RLS off, too-broad policies, SECURITY DEFINER, public/listable storage |
 
@@ -148,7 +148,7 @@ Every finding has severity, evidence (`file:line` or table/policy), why it matte
 To record an accepted finding, give a reason (the item still appears under **suppressed**; it is not a pass):
 
 - Path glob: `.ondelan-scanignore` with `# reason: ...` on the previous line, or `glob # reason: ...`. A matching path is omitted from **every** check (the file is not scanned). Use this for generated trees or vendor dirs, not for one finding in a live source file.
-- One line: `ondelan-ignore <check-id> -- reason: ...` on that line or the previous line (SQL: `-- ondelan-ignore ...`; JS/TS: `// ondelan-ignore ...`). This is the only per-check suppression, and it has to live in the source. Adding it to an already-applied migration means editing that migration. There is no sidecar or baseline file that suppresses one check on one path while still scanning the file for other checks. `--skip <id>` turns the check off for the whole run.
+- One line: `ondelan-ignore <check-id> -- reason: ...` on that line or the previous line (SQL: `-- ondelan-ignore ...`; JS/TS: `// ondelan-ignore ...`). This is the only per-check suppression, and it has to live in the source. Adding it to an already-applied migration means editing that migration. There is no sidecar or baseline file that suppresses one check on one path while still scanning the file for other checks. `--skip <id>` turns the check off for the whole run. Inline ignore is **not** applied to `skill-binaries`, `s17-malicious-skill-text`, or `skill-untrusted-code` (a skill must not hide those findings). Use `.ondelan-scanignore` at the project root if you own the path.
 
 Do not use either form to hide a live fail-open.
 
@@ -184,7 +184,7 @@ Ondelan Conseil builds production web and AI apps, runs security and architectur
 
 ## Repo map
 
-See [AGENTS.md](AGENTS.md). CLI: `packages/cli`. Landing page: `apps/web`. Launch steps only Jean can do: [docs/LAUNCH.md](docs/LAUNCH.md).
+See [AGENTS.md](AGENTS.md). CLI: `packages/cli`. Landing page: `apps/web`. Launch steps that need npm/GitHub org access: [docs/LAUNCH.md](docs/LAUNCH.md).
 
 ## Contribute
 

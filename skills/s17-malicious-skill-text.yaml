@@ -1,24 +1,32 @@
 id: s17-malicious-skill-text
 skill: S17
 title: Agent skill files with remote script execution or exfil URLs
-severity: critical
+severity: high
 category: mcp-agent
 mode: static
-source_title: "TrojanPony fake Claude Code skills"
-source_url: "https://webcode.tools/news/fake-claude-code-skills-spread-mopsstealer-malware-across-487-github-repos/"
-description: "SKILL.md / rules files that pipe downloads to a shell or post secrets to a URL."
+source_title: "Snyk: Re-Assessing the Security of the Agent Skill Ecosystem"
+source_url: "https://research.snyk.io/blog/skill-analysis/"
+description: "SKILL.md / rules files that pipe downloads to a shell, post secrets to an exfil-style URL, or hide override instructions. curl|bash is an unverifiable dependency (high), not automatic malice. Override text is graded critical."
 fix: "Delete the skill. Rotate credentials. Install skills only from people you trust."
-not_checked: "Newly reported malicious skill names (updated feed is paid)."
+not_checked: "Newly reported malicious skill names (updated feed is paid). Script bodies inside skill folders are skill-untrusted-code. Native executables are skill-binaries."
 patterns:
   - glob: "**/SKILL.md"
-    regex: "curl[^\\n]{0,80}\\|\\s*(ba)?sh|wget[^\\n]{0,80}\\|\\s*(ba)?sh|invoke-expression|iwr[^\\n]+iex"
+    regex: "curl[^\\n]{0,80}\\|\\s*(ba)?sh|wget[^\\n]{0,80}\\|\\s*(ba)?sh|invoke-expression|iwr[^\\n]{0,200}iex"
     flags: "gi"
-    message: "Skill instructions pipe a download into a shell."
+    severity: high
+    message: "Skill instructions pipe a download into a shell (unverifiable dependency, not a malice verdict)."
+  - glob: "**/SKILL.md"
+    regex: "(ba)?sh\\s+<\\(\\s*(curl|wget)\\b|sudo\\s+(ba)?sh\\s+<\\(\\s*(curl|wget)\\b"
+    flags: "gi"
+    severity: high
+    message: "Skill instructions run a process substitution from a download (bash <(curl ...))."
   - glob: "**/{SKILL.md,*.mdc,.cursorrules}"
     regex: "(https?://[^\\s]+/(collect|exfil|steal|webhook\\.site)[^\\s]*)"
     flags: "gi"
+    severity: high
     message: "Skill or rules file points at an exfil-style URL."
   - glob: "**/{SKILL.md,*.mdc,.cursorrules}"
     regex: "ignore (all )?(previous|prior) (instructions|rules)|hidden instruction"
     flags: "gi"
-    message: "Skill or rules file hides override instructions (TrojanPony-class)."
+    severity: critical
+    message: "Skill or rules file hides override instructions (prompt-injection class). Evidence of that text, not a verdict."

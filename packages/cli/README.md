@@ -25,7 +25,7 @@ Requires Node 20+.
 | `pg_catalog` SQL keywords, nullable role deny lists, nullable boolean auth gates, unbounded definer payloads | latest migration body / GRANT state |
 | `verify_jwt = false` + service key; roles from `user_metadata` | S6, S8 |
 | Service-role Storage before authz; swallowed secret RPCs | JWT / cron / webhook vs empty secret fallback |
-| Prompt injection gadgets, MCP tool abuse, malicious SKILL.md | OWASP LLM01/02, TrojanPony |
+| Prompt injection gadgets, MCP tool abuse, malicious SKILL.md, native binaries and covert skill scripts | OWASP LLM01/02, TrojanPony, Snyk skill ecosystem research |
 | Typosquat packages (offline edit distance; `--online` registry 404s) | S18 |
 | `--db` live RLS / storage audit (read-only) | policies that are enabled but too broad |
 | `--active` anon reads | opt-in, ownership required |

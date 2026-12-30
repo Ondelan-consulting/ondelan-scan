@@ -27,6 +27,7 @@ import {
   loadScanIgnore,
   matchingDirIgnore,
   matchingIgnore,
+  skillCheckRefusesInlineIgnore,
 } from "./ignore.js";
 import { trackFileIteration, type ScanProgress } from "./progress.js";
 
@@ -275,7 +276,7 @@ export async function runScan(
         }
         const file = files.find((x) => x.relPath.replace(/\\/g, "/") === rel);
         const inline = file ? inlineIgnoreFor(file.content, f.checkId, evidenceLine(f.evidence)) : undefined;
-        if (inline) {
+        if (inline && !skillCheckRefusesInlineIgnore(f.checkId)) {
           suppressed.push({
             checkId: f.checkId,
             location: rel,

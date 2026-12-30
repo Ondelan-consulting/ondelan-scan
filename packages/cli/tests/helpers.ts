@@ -4,12 +4,13 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runScan } from "../src/engine.js";
 import { loadChecks } from "../src/checks/loader.js";
+import { syntheticNativeHeader } from "../src/checks/_shared/skill-scan.js";
 import type { CliOptions } from "../src/parse-args.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 
-/** Same bytes the old committed fixture used. Generated at test time so git stays binary-free. */
-const SKILL_BINARY_BYTES = Buffer.from("MZFAKEDLL\n");
+/** PE header only. Generated at test time so git stays binary-free. */
+const SKILL_BINARY_BYTES = syntheticNativeHeader("pe");
 
 let skillBinaryVulnPath: string | undefined;
 

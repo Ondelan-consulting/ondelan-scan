@@ -3,18 +3,21 @@
 
 /** Tiny YAML subset for skill rules (maps, lists, quoted strings). */
 
+export type YamlSeverity = "critical" | "high" | "medium" | "low";
+
 export interface YamlPattern {
   glob: string;
   regex: string;
   flags?: string;
   message: string;
+  severity?: YamlSeverity;
 }
 
 export interface YamlRule {
   id: string;
   skill: string;
   title: string;
-  severity: "critical" | "high" | "medium" | "low";
+  severity: YamlSeverity;
   category: string;
   mode: string;
   source_title: string;
@@ -115,11 +118,15 @@ export function asRule(obj: Record<string, unknown>): YamlRule {
   const patternsRaw = Array.isArray(obj.patterns) ? obj.patterns : [];
   const patterns: YamlPattern[] = patternsRaw.map((p) => {
     const rec = (p ?? {}) as Record<string, unknown>;
+    const sev = rec.severity;
+    const severity =
+      sev === "critical" || sev === "high" || sev === "medium" || sev === "low" ? sev : undefined;
     return {
       glob: String(rec.glob ?? "**/*"),
       regex: String(rec.regex ?? ""),
       flags: rec.flags ? String(rec.flags) : "g",
       message: String(rec.message ?? ""),
+      severity,
     };
   });
   return {

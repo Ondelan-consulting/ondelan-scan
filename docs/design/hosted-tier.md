@@ -2,7 +2,7 @@
 
 This is a design note. Nothing here is implemented in this repository. The local CLI stays no-network by default. Do not treat this document as a shipped product.
 
-The hosted tier is an upsell next to the free local scanner, and a path into the [$149 human-signed AI Security Review](https://ondelan.com/security-review/). Findings in the local tool stay unpaywalled.
+The hosted tier is an upsell next to the free local scanner, and a path into human-signed review work from [Ondelan Conseil](https://ondelan.com) (`hello@ondelan.com`). Findings in the local tool stay unpaywalled.
 
 ## What it would be
 
@@ -64,7 +64,7 @@ The Action instructions must say: only submit repos you own; the result is not a
 
 ## Upsell
 
-The hosted report ends with the same $149 review CTA as the CLI. Hosted continuous scans and a signed PDF stay paid human work, outside this repo.
+The hosted report ends with the same Ondelan Conseil CTA as the CLI (https://ondelan.com · hello@ondelan.com). Hosted continuous scans and a signed PDF stay paid human work, outside this repo.
 
 ## Local CLI
 

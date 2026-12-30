@@ -180,3 +180,17 @@ export function inlineIgnoreFor(content: string, checkId: string, line?: number)
 export function findingIgnoredInline(content: string, checkId: string, line?: number): boolean {
   return Boolean(inlineIgnoreFor(content, checkId, line));
 }
+
+/**
+ * Skill content is untrusted. An `ondelan-ignore` comment inside a skill must not
+ * hide S17 findings. Project-root `.ondelan-scanignore` still applies (the owner wrote it).
+ */
+export const UNTRUSTED_SKILL_CHECK_IDS = new Set([
+  "skill-binaries",
+  "s17-malicious-skill-text",
+  "skill-untrusted-code",
+]);
+
+export function skillCheckRefusesInlineIgnore(checkId: string): boolean {
+  return UNTRUSTED_SKILL_CHECK_IDS.has(checkId);
+}
