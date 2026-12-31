@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseArgs } from "../src/parse-args.js";
+import { helpText, parseArgs } from "../src/parse-args.js";
 
 describe("parseArgs", () => {
   it("reads --path, --json, --fix, --list-checks, --online", () => {
@@ -54,5 +54,17 @@ describe("parseArgs", () => {
     expect(o.maxFiles).toBe(10);
     expect(o.maxBytes).toBe(1000);
     expect(o.maxFileBytes).toBe(200);
+  });
+
+  it("parses opt-in --jwks and --supabase-url", () => {
+    const o = parseArgs(
+      ["--jwks", "https://idp.example/jwks.json", "--supabase-url", "https://exampleproj.supabase.co"],
+      {},
+    );
+    expect(o.jwks).toEqual(["https://idp.example/jwks.json"]);
+    expect(o.supabaseUrl).toBe("https://exampleproj.supabase.co");
+    expect(parseArgs([], {}).jwks).toEqual([]);
+    expect(helpText()).toMatch(/--jwks/);
+    expect(helpText()).toMatch(/--supabase-url/);
   });
 });

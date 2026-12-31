@@ -41,4 +41,11 @@ describe("MCP read-only guards", () => {
     await expect(scanProject({ path: fixture, online: true } as never)).rejects.toThrow(/read-only/i);
     await expect(scanProject({ path: "" })).rejects.toThrow(/path is required/i);
   });
+
+  it("scanProject refuses non-https jwks and does not enable --online/--db/--active", async () => {
+    resetSession();
+    await expect(scanProject({ path: fixture, jwks: "http://idp.example/jwks.json" })).rejects.toThrow(/https/i);
+    expect(() => assertScanToolArgs({ path: "/tmp", jwks: "https://idp.example/jwks.json" })).not.toThrow();
+    expect(() => assertScanToolArgs({ path: "/tmp", supabaseUrl: "https://exampleproj.supabase.co" })).not.toThrow();
+  });
 });

@@ -422,14 +422,14 @@ describe("LEA-37 CLI grouping, --json write, --help", () => {
     }));
     const report: ScanReport = {
       generatedAt: "2026-01-01T00:00:00.000Z",
-      tool: { name: "ondelan-scan", version: "0.2.5" },
+      tool: { name: "ondelan-scan", version: "0.3.1" },
       target: { path: "/tmp/app", db: false, active: false },
       findings,
       suppressed: [],
       checked: ["open-cors"],
       notChecked: [],
       paidReview: [],
-      summary: { critical: 0, high: 7, medium: 0, low: 0, total: 7 },
+      summary: { critical: 0, high: 7, medium: 0, low: 0, info: 0, total: 7 },
       notes: [],
       skipped: [],
     };

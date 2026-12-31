@@ -39,7 +39,7 @@ describe("--format prompt", () => {
       checked: [],
       notChecked: [],
       paidReview: [],
-      summary: { critical: 0, high: 0, medium: 0, low: 0, total: 0 },
+      summary: { critical: 0, high: 0, medium: 0, low: 0, info: 0, total: 0 },
       notes: [],
       skipped: [],
     });

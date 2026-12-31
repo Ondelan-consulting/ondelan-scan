@@ -8,7 +8,7 @@ import type { Finding, Severity } from "../checks/types.js";
 import type { RenderOptions, Reporter, ScanReport } from "./types.js";
 import { truncatedNotes } from "./types.js";
 
-const ORDER: Severity[] = ["critical", "high", "medium", "low"];
+const ORDER: Severity[] = ["critical", "high", "medium", "low", "info"];
 
 /** Foreground SGR only: readable on dark and light terminals. */
 const SEV_CODE: Record<Severity, string> = {
@@ -16,6 +16,7 @@ const SEV_CODE: Record<Severity, string> = {
   high: "33",
   medium: "36",
   low: "2",
+  info: "34",
 };
 
 const RULE = "─".repeat(56);
@@ -96,7 +97,7 @@ function headerBox(report: ScanReport, color: boolean): string[] {
   lines.push(ansi(color, "2", RULE));
   const suppressedBit = suppressedN ? `  ${suppressedN} suppressed` : "";
   lines.push(
-    `Findings: ${report.summary.total}  (critical ${report.summary.critical}, high ${report.summary.high}, medium ${report.summary.medium}, low ${report.summary.low})${suppressedBit}`,
+    `Findings: ${report.summary.total}  (critical ${report.summary.critical}, high ${report.summary.high}, medium ${report.summary.medium}, low ${report.summary.low}, info ${report.summary.info})${suppressedBit}`,
   );
   return lines;
 }
@@ -121,6 +122,9 @@ export function renderTerminal(report: ScanReport, opts: TerminalRenderOptions =
   lines.push(`Checked: ${report.checked.length}  Not checked: ${report.notChecked.length}`);
   for (const n of truncatedNotes(report)) {
     lines.push(ansi(color, "33", n));
+  }
+  for (const n of report.notes ?? []) {
+    if (/--jwks|--supabase-url|Live JWKS/i.test(n)) lines.push(ansi(color, "34", n));
   }
   if (report.skipped?.length) {
     lines.push(`Skipped paths: ${report.skipped.length}`);

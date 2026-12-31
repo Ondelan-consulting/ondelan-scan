@@ -27,12 +27,12 @@ Free local scanner for vibe-coded apps built on Supabase, Stripe, and an LLM API
 ## Rules of the road
 
 - Scan only projects you own (CLI banner, README, Terms)
-- No network except `--db` (read-only), proven-owned `--active`, and optional `--online` registry GETs
+- No network except `--db` (read-only), proven-owned `--active`, optional `--online` registry GETs, and opt-in public JWKS GETs (`--jwks` / `--supabase-url`)
 - No telemetry
 - Redact secrets and connection strings to a prefix plus the last 4 characters
 - Never write "secure" / "safe" as a verdict; say "no issues found by these checks"
 - `--fix` prints **suggested, unreviewed** patches (git unchanged). `--fix-commit` writes them on a new local git branch after a printed NOTICE; never push; never apply SQL
-- MCP (`packages/mcp`) is read-only local scan; no `--db` / `--active` / `--online` / auto-fix
+- MCP (`packages/mcp`) is read-only local scan; no `--db` / `--active` / `--online` / auto-fix. Optional `jwks` / `supabaseUrl` on `scan_project` is the same public JWKS GET as the CLI (off by default)
 - `ondelan-scan init --agent` writes missing agent/MCP files only (never overwrites)
 - `--format prompt` is a paste-ready, vendor-neutral fix prompt (redacted)
 - Paid work (cross-user IDOR, Jean-reviewed fixes, hosted feed, signed reports) stays out of this repo. CTA links only.

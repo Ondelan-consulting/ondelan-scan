@@ -1,0 +1,6 @@
+{
+  "kty": "EC",
+  "crv": "Ed25519",
+  "alg": "EdDSA",
+  "use": "sig"
+}

@@ -68,4 +68,4 @@ The hosted report ends with the same Ondelan Conseil CTA as the CLI (https://ond
 
 ## Local CLI
 
-Unchanged: no network except explicit `--db` / `--db-env`, proven-owned `--active`, and optional `--online` registry GETs. No telemetry. MCP stdio in `packages/mcp` talks only to local files.
+Unchanged: no network except explicit `--db` / `--db-env`, proven-owned `--active`, optional `--online` registry GETs, and opt-in public JWKS GETs (`--jwks` / `--supabase-url`). No telemetry. MCP stdio in `packages/mcp` talks only to local files unless the caller passes `jwks` / `supabaseUrl`.

@@ -11,6 +11,7 @@ const RANK: Record<Severity, number> = {
   high: 3,
   medium: 2,
   low: 1,
+  info: 0,
 };
 
 /** Default matches historic CLI: non-zero when any critical or high finding exists. */

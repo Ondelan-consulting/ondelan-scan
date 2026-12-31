@@ -171,6 +171,12 @@ export async function runScan(
     notes.push("Live DB session used SET default_transaction_read_only = on and rolled back.");
   }
 
+  if ((opts.jwks?.length ?? 0) || opts.supabaseUrl) {
+    notes.push(
+      "Live JWKS: HTTPS GET of public JWKS URLs you passed (--jwks / --supabase-url). No credentials, no redirects to other hosts, no telemetry. The response is treated as untrusted JSON.",
+    );
+  }
+
   if (opts.active) {
     if (!opts.url) {
       throw new Error("--active requires --url <origin>");
@@ -254,6 +260,8 @@ export async function runScan(
         db,
         active,
         online: opts.online,
+        jwksUrls: opts.jwks ?? [],
+        supabaseUrl: opts.supabaseUrl,
         recordSkip: (checkId, reason) => {
           if (!notChecked.some((n) => n.checkId === checkId && n.reason === reason)) {
             notChecked.push({ checkId, reason });
@@ -292,7 +300,17 @@ export async function runScan(
       checked.push(check.meta.id);
       if (kept.length && check.suggestFix) {
         try {
-          patches.push(...check.suggestFix(kept, { root, files: scanFiles, db, active, online: opts.online }));
+          patches.push(
+            ...check.suggestFix(kept, {
+              root,
+              files: scanFiles,
+              db,
+              active,
+              online: opts.online,
+              jwksUrls: opts.jwks ?? [],
+              supabaseUrl: opts.supabaseUrl,
+            }),
+          );
         } catch (err) {
           const msg = redactText(err instanceof Error ? err.message : String(err));
           notChecked.push({ checkId: `${check.meta.id}:fix`, reason: `suggestFix failed: ${msg}` });

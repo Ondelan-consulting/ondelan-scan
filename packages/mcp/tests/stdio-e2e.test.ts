@@ -196,7 +196,7 @@ describe("MCP stdio JSON-RPC E2E", () => {
     };
     expect(result.protocolVersion).toMatch(/^202[4-9]-/);
     expect(result.serverInfo.name).toBe("ondelan-scan");
-    expect(result.serverInfo.version).toBe("0.2.5");
+    expect(result.serverInfo.version).toBe("0.3.1");
     expect(result.capabilities.tools).toBeTruthy();
     mcp.notify("notifications/initialized", {});
   });
@@ -219,6 +219,8 @@ describe("MCP stdio JSON-RPC E2E", () => {
       expect(schema.properties).toBeTruthy();
       if (t.name === "scan_project") {
         expect(schema.properties).toHaveProperty("path");
+        expect(schema.properties).toHaveProperty("jwks");
+        expect(schema.properties).toHaveProperty("supabaseUrl");
         expect(schema.properties).not.toHaveProperty("online");
         expect(schema.properties).not.toHaveProperty("active");
         expect(schema.properties).not.toHaveProperty("db");

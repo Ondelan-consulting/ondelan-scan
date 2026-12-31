@@ -60,6 +60,7 @@ export const EMPTY_SUMMARY = (): ScanReport["summary"] => ({
   high: 0,
   medium: 0,
   low: 0,
+  info: 0,
   total: 0,
 });
 
@@ -90,4 +91,5 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   firebase: "Firebase rules",
   "supply-chain": "Supply chain",
   checklist: "Checklist",
+  crypto: "Cryptography",
 };

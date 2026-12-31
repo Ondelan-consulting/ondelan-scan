@@ -69,7 +69,7 @@ npx ondelan-scan --list-checks
 
 \`--fix\` prints suggested, unreviewed patches and does not change git. Do not auto-apply patches unless the user passed \`--fix\` or \`--fix-commit\` explicitly. Never push. Never apply SQL.
 
-MCP (read-only local scan): \`npx ondelan-scan-mcp\`. Tools: \`scan_project\`, \`explain_finding\`, \`get_fix_prompt\`. Do not pass live-database or active-probe flags through MCP.
+MCP (read-only local scan): \`npx ondelan-scan-mcp\`. Tools: \`scan_project\`, \`explain_finding\`, \`get_fix_prompt\`. Do not pass live-database or active-probe flags through MCP. Optional \`jwks\` / \`supabaseUrl\` on \`scan_project\` is a public JWKS HTTPS GET (off by default).
 
 ${CTA.heading}. ${CTA.blurb} ${CTA.site} · ${CTA.email}
 `;

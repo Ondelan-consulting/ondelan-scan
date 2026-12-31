@@ -34,7 +34,7 @@ Checks are plugins. Prefer a **YAML rule** in `skills/<id>.yaml` when a glob + r
 7. Keys in fixtures must be obviously fake: `sk_test_FAKE...`, `sk-proj-FAKE...`, JWT signatures `FAKESIGNATURE`.
 8. Open a PR. CI runs lint, typecheck, tests, build, Gitleaks, and packed-tarball smokes (CLI + MCP).
 
-The vendor-neutral MCP server is `packages/mcp` (`npx ondelan-scan-mcp`). Do not add editor-specific (Cursor-only, Claude-only) strings to MCP tool output. `--fix` remains an explicit CLI flag; MCP tools are read-only.
+The vendor-neutral MCP server is `packages/mcp` (`npx ondelan-scan-mcp`). Do not add editor-specific (Cursor-only, Claude-only) strings to MCP tool output. `--fix` remains an explicit CLI flag; MCP tools are read-only aside from optional public JWKS GET (`jwks` / `supabaseUrl`).
 
 ### Check skeleton
 
@@ -80,6 +80,7 @@ List every check with `npx ondelan-scan --list-checks`.
 | `cors` | static |
 | `live-db` | live-db |
 | `active` | active |
+| `crypto` | static |
 
 Active checks must refuse unless the user passed `--i-own-this` **and** ownership proof (`--db` for the same Supabase project, or a token at `/.well-known/ondelan-scan.txt`). Probes are GET/HEAD only, rate-limited, and never write or brute-force.
 

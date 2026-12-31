@@ -45,7 +45,7 @@ function fakeReport(severities: ScanReport["findings"][number]["severity"][]): S
     checked: ["example"],
     notChecked: [],
       paidReview: [],
-      summary: { critical: 0, high: 0, medium: 0, low: 0, total: severities.length },
+      summary: { critical: 0, high: 0, medium: 0, low: 0, info: 0, total: severities.length },
       notes: [],
       skipped: [],
       suppressed: [],

@@ -76,6 +76,11 @@ describe("MCP tool handlers", () => {
     expect(suppressed[0]?.source).toBe("inSource");
   });
 
+  it("scan_project accepts jwks / supabaseUrl keys in the input schema sense (non-https is refused)", async () => {
+    resetSession();
+    await expect(scanProject({ path: fixture, jwks: "http://idp.example/jwks.json" })).rejects.toThrow(/https/i);
+  });
+
   it("error path omits structuredContent and fails scanOutputSchema if included", () => {
     const failed = failTool(new Error("boom"));
     expect(failed.isError).toBe(true);
