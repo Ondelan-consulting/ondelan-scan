@@ -105,7 +105,7 @@ const RULES: CryptoRule[] = [
 ];
 
 const RSA_KEYGEN =
-  /generateKeyPair(?:Sync)?\s*\(\s*['"]rsa(?:-pss)?['"]|\brsa\.GenerateKey\s*\(|\bgenrsa\b|\bssh-keygen\b[^\n]{0,80}-t\s+rsa\b|\bRSA\.generate(?:_private_key)?\s*\(|\bcrypto\.subtle\.generateKey\s*\(|\bname\s*:\s*['"](?:RSA-OAEP|RSA-PSS|RSASSA-PKCS1-v1_5)['"]/gi;
+  /generateKeyPair(?:Sync)?\s*\(\s*['"]rsa(?:-pss)?['"]|\brsa\.GenerateKey\s*\(|\bgenrsa\b|\bssh-keygen\b[^\n]{0,80}-t\s+rsa\b|\bRSA\.generate(?:_private_key)?\s*\(|\bcrypto\.subtle\.generateKey\s*\(/gi;
 
 const DH_GEN = /createDiffieHellman(?:Group)?\s*\(/gi;
 
@@ -171,8 +171,8 @@ function isVerifyOnlyMatch(src: string, index: number): boolean {
 /** True only when this match itself is (or is the prefix of) a hybrid KEM identifier. */
 function matchIsHybrid(src: string, index: number, match: string): boolean {
   if (HYBRID_KEM.test(match)) return true;
-  const tail = src.slice(index, index + Math.max(match.length, 8) + 24);
-  return HYBRID_KEM.test(tail);
+  const ident = /^[A-Za-z0-9_-]+/.exec(src.slice(index))?.[0] ?? match;
+  return HYBRID_KEM.test(ident);
 }
 
 function enclosingCallSpan(src: string, index: number): string {
@@ -326,6 +326,10 @@ const check: Check = {
           const match = m[0];
           if (rule.id === "x25519-alone" || rule.id === "ecc-under-384") {
             if (matchIsHybrid(src, m.index, match)) continue;
+          }
+          if (rule.id === "finite-field-dh" && /createDiffieHellman/i.test(match)) {
+            const bits = firstNumberArg(enclosingCallSpan(src, m.index));
+            if (bits !== undefined) continue;
           }
           if (rule.id === "ecc-under-384" && /ssh-keygen/i.test(match) && /-b\s*(384|521)\b/.test(windowAround(src, m.index, 0, 80))) {
             continue;

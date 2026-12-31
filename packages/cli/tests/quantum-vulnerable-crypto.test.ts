@@ -135,7 +135,7 @@ algorithm: ML-DSA-65
 
   it("2 shell hash in a filename is not treated as a comment", async () => {
     const dir = tmp("qvc-shell-hash-");
-    writeFileSync(join(dir, "gen.sh"), `ssh-keygen -f './id#prod' -t ed25519 -N ""\n`);
+    writeFileSync(join(dir, "gen.sh"), `ssh-keygen -f ./id#prod -t ed25519 -N ""\n`);
     const findings = await scanQvc(dir);
     expect(findings.some((f) => f.ruleId === "ecc-under-384")).toBe(true);
   });
@@ -171,6 +171,7 @@ export const dh = createDiffieHellman(2047);
     );
     const findings = await scanQvc(dir);
     expect(findings.some((f) => f.ruleId === "dh-under-2048" && /2047/.test(f.message))).toBe(true);
+    expect(findings.filter((f) => f.ruleId === "finite-field-dh")).toHaveLength(0);
   });
 
   it("5 X25519 is only x25519-alone, not also ecc-under-384", async () => {
@@ -210,7 +211,8 @@ export const dsa = generateKeyPairSync("dsa", { modulusLength: 2048, divisorLeng
 `,
     );
     const rsa = await scanQvc(dir);
-    expect(rsa.some((f) => f.ruleId === "rsa-under-3072" && f.evidence.includes("webcrypto.ts"))).toBe(true);
+    const web = rsa.filter((f) => (f.ruleId === "rsa-under-3072" || f.ruleId === "rsa-under-2048") && f.evidence.includes("webcrypto.ts"));
+    expect(web).toHaveLength(1);
   });
 
   it("7 mixed Sign+Verify flags only Sign; Sign is a create operation", async () => {
@@ -243,19 +245,35 @@ func S(priv ed25519.PrivateKey, msg []byte) []byte { return ed25519.Sign(priv, m
     );
     const signed = await scanQvc(verifyOnly);
     expect(signed.some((f) => f.ruleId === "ecc-under-384")).toBe(true);
+
+    const nearby = tmp("qvc-nearby-gen-");
+    writeFileSync(
+      join(nearby, "auth.ts"),
+      `import { generateKeyPairSync } from "node:crypto";
+import { jwtVerify, createRemoteJWKSet } from "jose";
+generateKeyPairSync("rsa", { modulusLength: 2048 });
+const JWKS = createRemoteJWKSet(new URL("https://idp.example/.well-known/jwks.json"));
+export async function ok(token: string) {
+  return jwtVerify(token, JWKS, { algorithms: ["ES256"] });
+}
+`,
+    );
+    const poisoned = await scanQvc(nearby);
+    expect(poisoned.some((f) => f.ruleId === "rsa-under-3072")).toBe(true);
+    expect(poisoned.filter((f) => f.ruleId === "ecc-under-384")).toHaveLength(0);
   });
 
   it("8 nearby hybrid KEM does not exempt a standalone X25519 string", async () => {
     const dir = tmp("qvc-hybrid-neighbor-");
     writeFileSync(
       join(dir, "kem.ts"),
-      `export const hybrid = "X25519MLKEM768";
-export const classic = "X25519";
+      `export const groups = ["X25519", "X25519MLKEM768"];
+export const reverse = ["X25519MLKEM768", "X25519"];
 `,
     );
     const findings = await scanQvc(dir);
-    expect(findings.some((f) => f.ruleId === "x25519-alone")).toBe(true);
-    expect(findings.every((f) => !/X25519MLKEM768/.test(f.evidence) || f.ruleId === "x25519-alone")).toBe(true);
+    expect(findings.filter((f) => f.ruleId === "x25519-alone").length).toBeGreaterThanOrEqual(2);
+    expect(findings.filter((f) => f.ruleId === "ecc-under-384")).toHaveLength(0);
   });
 
   it("9 RSA-2048 after RSA-4096 is still flagged", async () => {
@@ -305,6 +323,15 @@ export const k = generateKeyPairSync("rsa", { modulusLength: RSA_BITS });
 `,
     );
     expect(await scanQvc(dir)).toHaveLength(0);
+
+    writeFileSync(
+      join(dir, "strong.ts"),
+      `import { generateKeyPairSync } from "node:crypto";
+const RSA_BITS = 4096;
+export const k = generateKeyPairSync("rsa", { modulusLength: RSA_BITS });
+`,
+    );
+    expect((await scanQvc(dir)).filter((f) => f.evidence.includes("strong.ts"))).toHaveLength(0);
 
     writeFileSync(
       join(dir, "known.ts"),
@@ -357,8 +384,11 @@ export async function POST(req: Request) {
 `,
     );
     writeFileSync(join(dir, "tests/test_rate_limit.py"), `# rate_limit not implemented\nprint("ok")\n`);
-    const result = await runScan(baseOpts(dir, { noWrite: true, only: ["llm-rate-limit"] }));
-    expect(result.report.findings.some((f) => f.checkId === "llm-rate-limit")).toBe(true);
+    writeFileSync(join(dir, "budget.py"), `maxDailyTokens = 1000\n`);
+    const rate = await runScan(baseOpts(dir, { noWrite: true, only: ["llm-rate-limit"] }));
+    expect(rate.report.findings.some((f) => f.checkId === "llm-rate-limit")).toBe(true);
+    const spend = await runScan(baseOpts(dir, { noWrite: true, only: ["llm-spend-cap"] }));
+    expect(spend.report.findings.some((f) => f.checkId === "llm-spend-cap")).toBe(true);
   });
 
   it("emits SARIF with the check id and per-rule findings", async () => {
