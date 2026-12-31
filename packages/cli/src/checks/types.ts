@@ -4,7 +4,7 @@
 import type { IndexedFile } from "../walk.js";
 import type { ScanFetch } from "../net.js";
 
-export type Severity = "critical" | "high" | "medium" | "low";
+export type Severity = "critical" | "high" | "medium" | "low" | "info";
 
 export type Category =
   | "exposed-keys"
@@ -75,6 +75,12 @@ export interface ScanContext {
   db?: DbQuery;
   active?: ActiveTarget;
   online?: boolean;
+  /** Opt-in public JWKS URLs (`--jwks`, repeatable). Never fetched unless set. */
+  jwksUrls?: string[];
+  /** Opt-in Supabase project URL (`--supabase-url`). Derives `/auth/v1/.well-known/jwks.json`. */
+  supabaseUrl?: string;
+  /** Test seam; production uses net.fetch. */
+  fetch?: ScanFetch;
   recordSkip?(checkId: string, reason: string): void;
 }
 

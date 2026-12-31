@@ -2,6 +2,19 @@
 
 Versions follow semver on the published packages (`ondelan-scan` and `ondelan-scan-mcp`). Tags are `vX.Y.Z`. Do not publish from an agent; Lead cuts the tag.
 
+## 0.3.1
+
+### Added
+
+- Opt-in live JWKS check under `quantum-vulnerable-crypto`. Off by default. `--jwks <url>` (repeatable) and `--supabase-url https://<ref>.supabase.co` (derives `/auth/v1/.well-known/jwks.json`) GET a public JWKS over HTTPS only: short timeout, size cap, no credentials, no cross-host redirects, no telemetry. The body is untrusted JSON.
+- Keys are classified with the same NIST 30 Dec 2026 rules as the static check: EC P-256 / ES256 / ES256K / secp256k1 / Ed25519 / EdDSA are medium (disallowed for new signatures after 2027-12-31); RSA under 2048 is high; RSA 2048-3071 and P-384 / P-521 are low. Findings report kid, alg, and the source URL. Private JWK parameters (`d`, `p`, `q`) are critical and are never printed. HS256-only or empty JWKS is a new `info` severity (legacy shared-secret signing); `--fail-on` still defaults to high, so info does not fail CI.
+- If a Supabase project URL is found in the repo, the scanner prints a hint naming `--jwks` / `--supabase-url` and does not fetch.
+- MCP `scan_project` accepts optional `jwks` and `supabaseUrl` with the same opt-in. `--db` / `--active` / `--online` / `--fix` stay refused.
+
+### Not published
+
+This repo bump does not publish to npm. Lead publishes with a `v0.3.1` tag after trusted publishing is enabled.
+
 ## 0.3.0
 
 ### Added

@@ -14,6 +14,7 @@ Network access (`fetch`) runs only when you opt in:
 
 - `--online`: npm/PyPI package existence checks for slopsquatting
 - `--active`: read-only ownership proof and anon probe of an origin you own
+- `--jwks` / `--supabase-url`: HTTPS GET of a public JWKS you name. No credentials. No telemetry. Off by default.
 
 Live Postgres inspection (`--db` / `--db-env`) is also opt-in. It requires the optional `pg` package (`npm install pg`). Default offline scans never import or load `pg`.
 
@@ -30,7 +31,7 @@ Include:
 - Ondelan Scan version (`npx ondelan-scan --version`)
 - What you expected vs what happened
 - A minimal reproduction with **fake** keys only (`sk_test_FAKE...`)
-- Whether the issue is in static analysis, `--db`, `--active`, report redaction, or the GitHub Action / MCP package
+- Whether the issue is in static analysis, `--db`, `--active`, `--jwks`, report redaction, or the GitHub Action / MCP package
 
 We acknowledge reports as soon as we can and aim to ship a fix before any public disclosure (target: 90 days from a complete report, faster for actively exploited issues).
 

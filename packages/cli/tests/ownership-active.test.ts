@@ -145,6 +145,7 @@ describe("engine refuses --active without proof", () => {
         iOwnThis: false,
         proveOwnership: false,
         online: false,
+        jwks: [],
         verbose: false,
         format: "terminal",
         failOn: "high",

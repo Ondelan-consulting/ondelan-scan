@@ -14,7 +14,7 @@ Requires Node 20+.
 npx -y ondelan-scan-mcp
 ```
 
-The process speaks JSON-RPC 2.0 over stdio. Point an MCP client at that command. Do not pass `--db`, `--active`, `--online`, or `--fix`: the server refuses them.
+The process speaks JSON-RPC 2.0 over stdio. Point an MCP client at that command. Do not pass `--db`, `--active`, `--online`, or `--fix`: the server refuses them. Optional `scan_project` arguments `jwks` and `supabaseUrl` are the same opt-in public JWKS GET as the CLI (HTTPS only, no credentials).
 
 ## Cursor
 
@@ -56,7 +56,7 @@ Other editors: [install snippets](https://github.com/Ondelan-consulting/ondelan-
 
 | Tool | What it does |
 | --- | --- |
-| `scan_project` | Scan a local path you own. No network. No `--db` / `--active` / `--online`. |
+| `scan_project` | Scan a local path you own. No `--db` / `--active` / `--online`. Optional `jwks` / `supabaseUrl` public JWKS GET. |
 | `explain_finding` | Explain a `checkId` or a `findingId` from the last scan in this session. |
 | `get_fix_prompt` | Return a paste-ready, model-agnostic fix prompt (secrets redacted). |
 
@@ -70,6 +70,7 @@ Offline by default. The MCP server is a local, read-only wrapper around `ondelan
 
 - Scans only files on disk at the path you pass
 - Refuses `--online`, `--active`, `--db`, and `--fix` (and the same keys as tool inputs)
+- Optional `jwks` / `supabaseUrl`: HTTPS GET of a public JWKS you name (no credentials, no telemetry)
 - Writes nothing to the project (`--no-write`)
 - Sends no telemetry
 - Redacts secrets and connection strings in tool output

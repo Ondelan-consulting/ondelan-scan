@@ -5,6 +5,7 @@ import { evidence } from "../../walk.js";
 import { isNonProductionPath } from "../_shared/skip-paths.js";
 import { blankCodeComments, blankHashComments, isTestPath, matchingPair } from "../_shared/text.js";
 import { finding, type Check, type Finding, type Severity } from "../types.js";
+import { scanLiveJwks } from "./jwks.js";
 
 const CHECK_ID = "quantum-vulnerable-crypto";
 
@@ -318,8 +319,9 @@ const check: Check = {
     severity: "high",
     category: "crypto",
     description:
-      "Flags DSA, weak/finite-field DH, pairing-based ECC (mitigate immediately), elliptic curves under 384 bits including P-256 and Ed25519 (disallowed for new signatures/key establishment after 2027-12-31), RSA under 2048 (already disallowed), RSA 2048-3071 / P-384 / P-521 for new signing (deprecated after 2028). Verification-only use is legacy and is not flagged. Aligned with the NIST 30 Dec 2026 transition schedule, SP 800-131A, FIPS 186-5, and FIPS 203-205.",
+      "Flags DSA, weak/finite-field DH, pairing-based ECC (mitigate immediately), elliptic curves under 384 bits including P-256 and Ed25519 (disallowed for new signatures/key establishment after 2027-12-31), RSA under 2048 (already disallowed), RSA 2048-3071 / P-384 / P-521 for new signing (deprecated after 2028). Optional --jwks / --supabase-url fetches a public JWKS (HTTPS GET only) and classifies signing keys the same way. Verification-only use is legacy and is not flagged. Aligned with the NIST 30 Dec 2026 transition schedule, SP 800-131A, FIPS 186-5, and FIPS 203-205.",
     modes: ["static"],
+    // Live JWKS is opt-in via --jwks / --supabase-url on this same check; it is not a separate mode.
     references: [
       {
         title: "NIST Cryptographic Algorithm Transitions (30 Dec 2026)",
@@ -443,6 +445,7 @@ const check: Check = {
         if (rsa[0].length === 0) RSA_KEYGEN.lastIndex += 1;
       }
     }
+    findings.push(...(await scanLiveJwks(ctx, check.meta)));
     return findings;
   },
 };

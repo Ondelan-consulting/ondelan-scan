@@ -97,7 +97,7 @@ function fakeReport(overrides: Partial<ScanReport> = {}): ScanReport {
     checked: ["secrets-client-exposure"],
     notChecked: [{ checkId: "live-db-rls", reason: "Pass --db" }],
     paidReview: [{ id: "s2", title: "Two-account IDOR", reason: "Human work" }],
-    summary: { critical: 1, high: 1, medium: 1, low: 1, total: 4 },
+    summary: { critical: 1, high: 1, medium: 1, low: 1, info: 0, total: 4 },
     notes: ["Only scan projects you own."],
     skipped: [],
     suppressed: [],
@@ -151,7 +151,7 @@ describe("terminal reporter ANSI", () => {
   it("green clean summary never claims the app is secure", () => {
     const report = fakeReport({
       findings: [],
-      summary: { critical: 0, high: 0, medium: 0, low: 0, total: 0 },
+      summary: { critical: 0, high: 0, medium: 0, low: 0, info: 0, total: 0 },
     });
     const on = renderTerminal(report, { color: true });
     expect(on).toContain("\x1b[32m");

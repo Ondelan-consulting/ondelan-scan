@@ -103,20 +103,27 @@ export function renderSarif(report: ScanReport): string {
   ];
 
   const truncated = truncatedNotes(report);
+  const jwksNotes = (report.notes ?? []).filter((n) => /--jwks|--supabase-url|JWKS/i.test(n));
+  const jwksSkipped = (report.notChecked ?? []).filter((n) => /jwks|supabase-url/i.test(n.checkId + n.reason));
+  const notifications = [
+    ...truncated.map((text) => ({ level: "warning" as const, message: { text } })),
+    ...jwksNotes.map((text) => ({ level: "note" as const, message: { text } })),
+    ...jwksSkipped.map((n) => ({
+      level: "note" as const,
+      message: { text: `${n.checkId}: ${n.reason}` },
+    })),
+  ];
   const doc = {
     $schema: SARIF_SCHEMA,
     version: "2.1.0",
     runs: [
       {
-        ...(truncated.length
+        ...(notifications.length
           ? {
               invocations: [
                 {
                   executionSuccessful: true,
-                  toolExecutionNotifications: truncated.map((text) => ({
-                    level: "warning" as const,
-                    message: { text },
-                  })),
+                  toolExecutionNotifications: notifications,
                 },
               ],
             }

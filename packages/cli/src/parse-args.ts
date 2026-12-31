@@ -2,9 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { join } from "node:path";
+import { parsePublicHttpsUrl, parseSupabaseProjectUrl } from "./checks/quantum-vulnerable-crypto/jwks.js";
 import { DEFAULT_FAIL_ON, parseFailOn, type FailOn } from "./exit-code.js";
 import { AGENT_KINDS, parseAgentKind, type AgentKind } from "./init-agent.js";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_FILES } from "./walk.js";
+
+function parseJwksUrl(raw: string): { ok: true; href: string } | { ok: false; reason: string } {
+  const parsed = parsePublicHttpsUrl(raw);
+  if (!parsed.ok) return parsed;
+  return { ok: true, href: parsed.url.href };
+}
+
+function parseSupabaseFlag(raw: string): { ok: true; origin: string } | { ok: false; reason: string } {
+  const parsed = parseSupabaseProjectUrl(raw);
+  if (!parsed.ok) return parsed;
+  return { ok: true, origin: parsed.origin };
+}
 
 export type OutputFormat = "terminal" | "text" | "json" | "sarif" | "md" | "html" | "prompt";
 
@@ -37,6 +50,10 @@ export interface CliOptions {
   iOwnThis: boolean;
   proveOwnership: boolean;
   online: boolean;
+  /** Opt-in public JWKS URLs (repeatable `--jwks`). HTTPS GET only. */
+  jwks: string[];
+  /** Opt-in Supabase project URL. Derives `/auth/v1/.well-known/jwks.json`. */
+  supabaseUrl?: string;
   verbose: boolean;
   /** Suppress the banner, progress bar, and extra footer. Stay quiet on 0 findings. */
   quiet: boolean;
@@ -112,6 +129,7 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
     iOwnThis: false,
     proveOwnership: false,
     online: false,
+    jwks: [],
     verbose: false,
     quiet: false,
     format: "terminal",
@@ -224,6 +242,22 @@ export function parseArgs(argv: string[], env: NodeJS.ProcessEnv = process.env):
       case "--online":
         opts.online = true;
         break;
+      case "--jwks": {
+        const r = takeValue(argv, i, "--jwks");
+        const parsed = parseJwksUrl(r.value);
+        if (!parsed.ok) throw new Error(`--jwks ${parsed.reason}`);
+        opts.jwks.push(parsed.href);
+        i = r.next;
+        break;
+      }
+      case "--supabase-url": {
+        const r = takeValue(argv, i, "--supabase-url");
+        const parsed = parseSupabaseFlag(r.value);
+        if (!parsed.ok) throw new Error(`--supabase-url ${parsed.reason}`);
+        opts.supabaseUrl = parsed.origin;
+        i = r.next;
+        break;
+      }
       case "--verbose":
         opts.verbose = true;
         break;
@@ -352,6 +386,9 @@ Options:
   --i-own-this          Consent: you own the --url / --db project
   --prove-ownership     Generate a well-known token for --url
   --online              Allow read-only npm registry lookups (slopsquat existence)
+  --jwks <url>          Opt-in GET of a public JWKS (https only, repeatable). Classifies
+                        signing keys under quantum-vulnerable-crypto. No credentials sent.
+  --supabase-url <url>  Opt-in. https://<ref>.supabase.co → GET /auth/v1/.well-known/jwks.json
   --verbose             Expand all findings (default: group by rule, top 5) and list skipped paths
   -q, --quiet           Suppress banner and progress; print findings only (silent on 0 findings)
   -h, --help            Show this help
@@ -377,7 +414,8 @@ Suppression (accepted findings; listed as suppressed, never dropped silently):
 
 Hard rules:
   Only scan projects you own.
-  No telemetry. No network except explicit --db / --db-env, proven-owned --active, and --online registry GETs.
+  No telemetry. No network except explicit --db / --db-env, proven-owned --active, --online registry GETs,
+  and opt-in public JWKS GETs (--jwks / --supabase-url).
   Secrets and connection strings are redacted to a prefix plus the last 4 characters.
 `;
 }

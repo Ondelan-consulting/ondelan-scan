@@ -16,7 +16,7 @@ function esc(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
-const SEV_ORDER: Severity[] = ["critical", "high", "medium", "low"];
+const SEV_ORDER: Severity[] = ["critical", "high", "medium", "low", "info"];
 
 function summaryCard(label: string, n: number, extraClass = ""): string {
   const cls = extraClass ? `card ${extraClass}` : "card";
@@ -75,6 +75,10 @@ export const htmlReporter: Reporter = {
     const truncated = truncatedNotes(report)
       .map((n) => `<p class="empty">${esc(n)}</p>`)
       .join("\n");
+    const jwksNotes = (report.notes ?? [])
+      .filter((n) => /--jwks|--supabase-url|Live JWKS/i.test(n))
+      .map((n) => `<p class="empty">${esc(n)}</p>`)
+      .join("\n");
 
     const files = report.stats?.files;
     const duration = report.stats?.durationMs;
@@ -115,6 +119,7 @@ export const htmlReporter: Reporter = {
       --high: #b54708;
       --med: #175cd3;
       --low: #667085;
+      --info: #4c6b8a;
       --ok: #067647;
     }
     @media (prefers-color-scheme: dark) {
@@ -129,6 +134,7 @@ export const htmlReporter: Reporter = {
         --high: #fdb022;
         --med: #84caff;
         --low: #98a2b3;
+        --info: #9cb4c9;
         --ok: #75e0a7;
       }
     }
@@ -148,6 +154,7 @@ export const htmlReporter: Reporter = {
     .card.high strong { color: var(--high); }
     .card.med strong { color: var(--med); }
     .card.low strong { color: var(--low); }
+    .card.info strong { color: var(--info); }
     .card.ok strong { color: var(--ok); }
     .filters { display: flex; gap: .4rem; flex-wrap: wrap; margin: 0 0 1.25rem; }
     .chip { border: 1px solid var(--line); border-radius: 999px; padding: .25rem .7rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .03em; cursor: pointer; background: var(--paper); }
@@ -157,16 +164,19 @@ export const htmlReporter: Reporter = {
     #sev-critical:checked ~ main .chip[for="sev-critical"],
     #sev-high:checked ~ main .chip[for="sev-high"],
     #sev-medium:checked ~ main .chip[for="sev-medium"],
-    #sev-low:checked ~ main .chip[for="sev-low"] { outline: 2px solid var(--ink); }
+    #sev-low:checked ~ main .chip[for="sev-low"],
+    #sev-info:checked ~ main .chip[for="sev-info"] { outline: 2px solid var(--ink); }
     #sev-critical:checked ~ main details.finding:not(.sev-critical),
     #sev-high:checked ~ main details.finding:not(.sev-high),
     #sev-medium:checked ~ main details.finding:not(.sev-medium),
-    #sev-low:checked ~ main details.finding:not(.sev-low) { display: none; }
+    #sev-low:checked ~ main details.finding:not(.sev-low),
+    #sev-info:checked ~ main details.finding:not(.sev-info) { display: none; }
     .finding { background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: .85rem 1.1rem; margin: 0 0 .85rem; }
     .finding.sev-critical { border-left: 4px solid var(--crit); }
     .finding.sev-high { border-left: 4px solid var(--high); }
     .finding.sev-medium { border-left: 4px solid var(--med); }
     .finding.sev-low { border-left: 4px solid var(--low); }
+    .finding.sev-info { border-left: 4px solid var(--info); }
     details.finding > summary { cursor: pointer; list-style: none; display: flex; gap: .6rem; align-items: baseline; flex-wrap: wrap; }
     details.finding > summary::-webkit-details-marker { display: none; }
     .badge { text-transform: uppercase; font-size: .72rem; letter-spacing: .04em; font-weight: 700; }
@@ -174,6 +184,7 @@ export const htmlReporter: Reporter = {
     .sev-high > summary .badge { color: var(--high); }
     .sev-medium > summary .badge { color: var(--med); }
     .sev-low > summary .badge { color: var(--low); }
+    .sev-info > summary .badge { color: var(--info); }
     .rule { font-size: .85em; }
     .title { flex: 1 1 12rem; }
     .body { margin-top: .75rem; padding-left: .15rem; }
@@ -203,6 +214,7 @@ export const htmlReporter: Reporter = {
       ${summaryCard("high", report.summary.high, "high")}
       ${summaryCard("medium", report.summary.medium, "med")}
       ${summaryCard("low", report.summary.low, "low")}
+      ${summaryCard("info", report.summary.info, "info")}
       ${summaryCard("suppressed", report.suppressed?.length ?? 0)}
     </div>
     ${
@@ -213,6 +225,7 @@ export const htmlReporter: Reporter = {
         : ""
     }
     ${truncated}
+    ${jwksNotes}
     ${empty}
     ${findings}
     ${suppressedSection}

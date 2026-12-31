@@ -34,7 +34,7 @@
           "checkId": { "type": "string" },
           "ruleId": { "type": "string" },
           "title": { "type": "string" },
-          "severity": { "enum": ["critical", "high", "medium", "low"] },
+          "severity": { "enum": ["critical", "high", "medium", "low", "info"] },
           "category": { "type": "string" },
           "evidence": { "type": "string" },
           "message": { "type": "string" },
@@ -56,12 +56,13 @@
     },
     "summary": {
       "type": "object",
-      "required": ["critical", "high", "medium", "low", "total"],
+      "required": ["critical", "high", "medium", "low", "info", "total"],
       "properties": {
         "critical": { "type": "integer" },
         "high": { "type": "integer" },
         "medium": { "type": "integer" },
         "low": { "type": "integer" },
+        "info": { "type": "integer" },
         "total": { "type": "integer" }
       }
     },

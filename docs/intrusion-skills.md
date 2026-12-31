@@ -39,7 +39,7 @@ Scan only what you own. Evidence, not verdicts. Secrets redacted to a vendor pre
 | unbounded-definer-payload | JWT-callable SECURITY DEFINER write with unbounded jsonb/text[] payload | static |
 | service-role-storage-authz | Service-role Storage download/sign before caller authz | static |
 | silent-secret-read | Vault/`*secret*` RPC error ignored; continue with `data ?? ''` | static |
-| quantum-vulnerable-crypto | DSA, weak DH, pairing ECC, RSA under 2048, P-256/Ed25519/X25519 (NIST 30 Dec 2026 PQC transition) | static |
+| quantum-vulnerable-crypto | DSA, weak DH, pairing ECC, RSA under 2048, P-256/Ed25519/X25519 (NIST 30 Dec 2026 PQC transition); optional live JWKS via `--jwks` / `--supabase-url` | static + opt-in JWKS GET |
 
 ## Paid, not in this repo
 

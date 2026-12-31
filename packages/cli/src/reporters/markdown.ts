@@ -25,11 +25,11 @@ export const markdownReporter: Reporter = {
     lines.push("");
     const suppressedN = report.suppressed?.length ?? 0;
     lines.push(
-      `| Total | Critical | High | Medium | Low | Suppressed |`,
+      `| Total | Critical | High | Medium | Low | Info | Suppressed |`,
     );
-    lines.push(`| --- | --- | --- | --- | --- | --- |`);
+    lines.push(`| --- | --- | --- | --- | --- | --- | --- |`);
     lines.push(
-      `| ${report.summary.total} | ${report.summary.critical} | ${report.summary.high} | ${report.summary.medium} | ${report.summary.low} | ${suppressedN} |`,
+      `| ${report.summary.total} | ${report.summary.critical} | ${report.summary.high} | ${report.summary.medium} | ${report.summary.low} | ${report.summary.info} | ${suppressedN} |`,
     );
     const truncated = (report.notes ?? []).filter((n) => /^Scan truncated\b/i.test(n));
     if (truncated.length) {

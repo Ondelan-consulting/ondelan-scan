@@ -25,7 +25,7 @@ Requires Node 20+.
 | `pg_catalog` SQL keywords, nullable role deny lists, nullable boolean auth gates, unbounded definer payloads | latest migration body / GRANT state |
 | `verify_jwt = false` + service key; roles from `user_metadata` | S6, S8 |
 | Service-role Storage before authz; swallowed secret RPCs | JWT / cron / webhook vs empty secret fallback |
-| Deprecated / quantum-vulnerable cryptography (NIST 30 Dec 2026) | DSA, weak DH, pairing ECC, RSA under 2048; P-256/Ed25519 for new signatures/keys; RSA 2048-3071 |
+| Deprecated / quantum-vulnerable cryptography (NIST 30 Dec 2026) | DSA, weak DH, pairing ECC, RSA under 2048; P-256/Ed25519 for new signatures/keys; RSA 2048-3071. Optional `--jwks` / `--supabase-url` |
 | Prompt injection gadgets, MCP tool abuse, malicious SKILL.md | OWASP LLM01/02, TrojanPony |
 | Typosquat packages (offline edit distance; `--online` registry 404s) | S18 |
 | `--db` live RLS / storage audit (read-only) | policies that are enabled but too broad |
@@ -50,6 +50,8 @@ npx ondelan-scan --json --out ./reports
 npx ondelan-scan --fix                    # print suggested, unreviewed patches (git unchanged)
 npx ondelan-scan --fix-commit             # NEW local git branch after a printed notice
 npx ondelan-scan --online                 # optional npm registry lookups
+npx ondelan-scan --jwks https://idp.example/.well-known/jwks.json
+npx ondelan-scan --supabase-url https://YOUR_PROJECT.supabase.co
 ```
 
 `--fix` **prints** deterministic templates labelled **suggested, unreviewed**. It does not change git. `--fix-commit` writes them on a new local branch. Neither flag pushes or applies SQL.

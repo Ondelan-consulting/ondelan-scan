@@ -186,7 +186,7 @@ describe("never print secrets", () => {
       checked: [],
       notChecked: [],
       paidReview: [],
-      summary: { critical: 1, high: 0, medium: 0, low: 0, total: 1 },
+      summary: { critical: 1, high: 0, medium: 0, low: 0, info: 0, total: 1 },
       notes: [`db=${FAKE_KEY}`],
       skipped: [],
       suppressed: [],

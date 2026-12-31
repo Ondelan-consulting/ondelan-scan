@@ -97,7 +97,7 @@ A test runs this fixture and asserts the README listing count matches a real sca
 | LLM spend | Provider calls with no auth, rate limit, or daily token cap |
 | Agents | Prompt injection concat/sinks, MCP shell/filesystem, SKILL.md that pipes a download to a shell |
 | Config | `verify_jwt = false` + service key, roles from `user_metadata`, open Firebase rules, typosquat packages, service-role Storage before authz, swallowed secret-read errors, `pg_catalog` SQL-keyword calls, nullable boolean auth gates |
-| Crypto | DSA, weak/finite-field DH, pairing ECC, RSA under 2048 (mitigate now); P-256/Ed25519/X25519 for new signatures or keys (disallowed after 2027-12-31); RSA 2048-3071 and P-384/P-521 for new signing (deprecated after 2028) |
+| Crypto | DSA, weak/finite-field DH, pairing ECC, RSA under 2048 (mitigate now); P-256/Ed25519/X25519 for new signatures or keys (disallowed after 2027-12-31); RSA 2048-3071 and P-384/P-521 for new signing (deprecated after 2028). Optional `--jwks` / `--supabase-url` live public JWKS |
 | Live DB | `--db` read-only: RLS off, too-broad policies, SECURITY DEFINER, public/listable storage |
 
 List every check:
@@ -118,6 +118,8 @@ npx ondelan-scan --format json --no-write
 npx ondelan-scan --fix                          # print suggested patches (git unchanged)
 npx ondelan-scan --fix-commit                   # NEW local git branch after a printed notice
 npx ondelan-scan --online                       # npm registry 404s (optional)
+npx ondelan-scan --jwks https://idp.example/.well-known/jwks.json
+npx ondelan-scan --supabase-url https://YOUR_PROJECT.supabase.co
 npx ondelan-scan --fail-on none                 # report only; always exit 0 for findings
 ```
 
@@ -135,6 +137,7 @@ Network access (`fetch`) runs only when you opt in:
 
 - `--online`: npm/PyPI package existence checks for slopsquatting
 - `--active`: read-only ownership proof and anon probe of an origin you own
+- `--jwks` / `--supabase-url`: HTTPS GET of a public JWKS you name (no credentials, no telemetry). Off by default. A Supabase URL in the repo prints a hint; it is never auto-fetched.
 
 Live Postgres inspection (`--db` / `--db-env`) is also opt-in. It requires the optional `pg` package (`npm install pg`). Default offline scans never import or load `pg`.
 
@@ -173,7 +176,7 @@ These checks are a static (plus optional read-only DB / owned HTTP) pass over a 
 
 **Operational limits:**
 
-- Default mode is offline. `--db`, `--db-env`, proven `--active`, and `--online` are the only network paths.
+- Default mode is offline. `--db`, `--db-env`, proven `--active`, `--online`, and opt-in `--jwks` / `--supabase-url` are the only network paths.
 - `--online` with no network reports `skipped (network unavailable)`, not a pass.
 - `--fix` never changes git. `--fix-commit` is explicit, prints a notice, and still never pushes or applies SQL.
 - A missing / unreadable `--path` exits `2`. Unreadable files inside a project are skipped (listed with `--verbose`).
