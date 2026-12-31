@@ -35,6 +35,7 @@ const check: Check = {
     const findings: Finding[] = [];
     const files = await collectSkillFiles(ctx.root, {
       maxFiles: ctx.files.length > 0 ? Math.max(4000, ctx.files.length) : 4000,
+      indexed: ctx.files,
     });
     for (const file of files) {
       if (file.kind !== "native" || !file.nativeKind) continue;

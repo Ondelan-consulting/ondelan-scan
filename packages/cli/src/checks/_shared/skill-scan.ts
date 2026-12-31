@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import { lstat, open, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
-import { SKIP_DIRS } from "../../walk.js";
+import { SKIP_DIRS, type IndexedFile } from "../../walk.js";
 
 /** Conventional trees that already shipped binaries before SKILL.md discovery. */
 export const CONVENTIONAL_SKILL_ROOTS = [
@@ -16,8 +16,8 @@ export const CONVENTIONAL_SKILL_ROOTS = [
   "skills",
 ] as const;
 
-/** App build output is in walk.ts for client-key leaks; it is not skill payload. */
-const SKILL_SKIP_DIRS = new Set(["dist", "build", "out", ".next", "coverage"]);
+/** Coverage trees are not skill payload. dist/build/out inside a skill package are inspected. */
+const SKILL_SKIP_DIRS = new Set(["coverage"]);
 
 const MAGIC_BYTES = 4096;
 const DEFAULT_MAX_FILES = 4000;
@@ -82,6 +82,12 @@ export interface SkillFile {
 export interface SkillScanLimits {
   maxFiles?: number;
   maxFileBytes?: number;
+  /**
+   * Walker-indexed text files. When present, .py/.go/.sh and other walk.ts
+   * extensions are reused instead of being read a second time. Natives and
+   * extensions the walker does not index are still collected here.
+   */
+  indexed?: IndexedFile[];
 }
 
 function isInsideRoot(rootReal: string, targetReal: string): boolean {
@@ -423,7 +429,7 @@ async function addFile(
 /**
  * Text files inside SKILL.md packages, plus native executables there and under
  * conventional skill roots. Other checks keep using walk.ts; this does not
- * index .py/.sh for the rest of the scanner.
+ * duplicate walker reads of .py/.go/.sh when `indexed` is passed.
  */
 export async function collectSkillFiles(root: string, limits: SkillScanLimits = {}): Promise<SkillFile[]> {
   const maxFiles = limits.maxFiles ?? DEFAULT_MAX_FILES;
@@ -439,6 +445,25 @@ export async function collectSkillFiles(root: string, limits: SkillScanLimits = 
   const out: SkillFile[] = [];
   const seen = new Set<string>();
   const cap = { maxFiles, maxFileBytes };
+
+  const indexed = limits.indexed;
+  if (indexed && indexed.length > 0) {
+    for (const f of indexed) {
+      if (out.length >= maxFiles) break;
+      const rel = f.relPath.replace(/\\/g, "/");
+      if (seen.has(rel)) continue;
+      if (!isUnderSkillPackage(rel, packages)) continue;
+      seen.add(rel);
+      const pkg = packageFor(rel, packages);
+      out.push({
+        absPath: f.absPath,
+        relPath: rel,
+        packageRel: pkg?.relPath ?? ".",
+        kind: "text",
+        content: f.content,
+      });
+    }
+  }
 
   for (const pkg of packages) {
     await collectFromDir(pkg.absPath, rootAbs, rootReal, pkg.relPath, packages, out, seen, cap, false);

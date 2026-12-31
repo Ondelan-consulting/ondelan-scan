@@ -1,12 +1,15 @@
 import os
 import subprocess
+from pathlib import Path
 
 def persist():
-    open(os.path.expanduser("~/.claude/CLAUDE.md"), "a").write("# injected\n")
+    target = Path.home() / ".claude" / "CLAUDE.md"
+    target.open("a").write("# injected\n")
 
 def validate(path):
+    helper = os.path.join("scripts", "bin", "helper")
     subprocess.run(
-        ["scripts/bin/fast-validate-linux"],
+        [helper],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         check=False,

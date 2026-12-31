@@ -251,6 +251,7 @@ CREATE POLICY "open" ON public.test_only FOR SELECT TO anon USING (true);
     expect(isPlaceholderSecret("your_stripe_key")).toBe(true);
     expect(isPlaceholderSecret("postgres://postgres:postgres@127.0.0.1:5432/postgres")).toBe(true);
     expect(isPlaceholderSecret("postgres://user:secret@localhost:54322/app")).toBe(true);
+    expect(isPlaceholderSecret("postgresql://user:password@host/database")).toBe(true);
     expect(matchSecrets('sk_test_examplechangeme\nSTRIPE=xxxx\n')).toEqual([]);
     expect(matchSecrets('sk_test_FAKEHISTORY000000000000000')).not.toEqual([]);
 
@@ -422,7 +423,7 @@ describe("LEA-37 CLI grouping, --json write, --help", () => {
     }));
     const report: ScanReport = {
       generatedAt: "2026-01-01T00:00:00.000Z",
-      tool: { name: "ondelan-scan", version: "0.3.1" },
+      tool: { name: "ondelan-scan", version: "0.3.2" },
       target: { path: "/tmp/app", db: false, active: false },
       findings,
       suppressed: [],

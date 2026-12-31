@@ -167,7 +167,7 @@ function addTool(
 
 export function createServer(): McpServer {
   const server = new McpServer(
-    { name: "ondelan-scan", version: "0.3.1" },
+    { name: "ondelan-scan", version: "0.3.2" },
     {
       capabilities: { tools: { listChanged: false } },
       instructions:

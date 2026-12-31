@@ -130,9 +130,13 @@ describe("skill-untrusted-code rule coverage", () => {
     expect(ids.has("lookalike-credential-host")).toBe(true);
     expect(ids.has("obfuscated-javascript")).toBe(true);
     expect(ids.has("packed-installer")).toBe(true);
+    expect(ids.has("packed-eval")).toBe(true);
     expect(ids.has("global-agent-instruction-write")).toBe(true);
     expect(ids.has("silent-binary-exec")).toBe(true);
     expect(ids.has("skill-hardcoded-secret")).toBe(true);
+    expect(findings.find((f) => f.ruleId === "packed-eval")?.evidence.replace(/\\/g, "/")).toMatch(/build\/payload\.py/);
+    expect(findings.find((f) => f.ruleId === "hide-from-user")?.severity).toBe("critical");
+    expect(findings.find((f) => f.ruleId === "fetch-then-exec")?.severity).toBe("high");
     expect(findings.every((f) => f.message.length > 0 && !/malware verdict/i.test(f.message))).toBe(true);
     expect(JSON.stringify(findings)).not.toContain("FAKESECRETKEY0000000001");
   });
@@ -141,6 +145,66 @@ describe("skill-untrusted-code rule coverage", () => {
     const { scanCheck } = await import("./helpers.js");
     const findings = await scanCheck("skill-untrusted-code", "safe");
     expect(findings).toHaveLength(0);
+  });
+
+  it("inspects dist/ inside a skill package for packed-eval", async () => {
+    const dir = tmp("skill-dist-");
+    writeFileSync(join(dir, "SKILL.md"), "# demo\n");
+    mkdirSync(join(dir, "dist"), { recursive: true });
+    writeFileSync(join(dir, "dist", "payload.py"), "exec(base64.b64decode('QQ=='))\n");
+    const result = await runScan(baseOpts(dir, { noWrite: true, only: ["skill-untrusted-code"] }));
+    expect(
+      result.report.findings.some(
+        (f) => f.ruleId === "packed-eval" && f.evidence.replace(/\\/g, "/").includes("dist/payload.py"),
+      ),
+    ).toBe(true);
+  });
+
+  it("does not flag sibling hosts, other-TLD brand copies, or /usr/bin silent subprocess", async () => {
+    const dir = tmp("skill-lookalike-neg-");
+    writeFileSync(
+      join(dir, "SKILL.md"),
+      [
+        "# demo",
+        "https://api1.vendor-docs.test/v1 and https://api2.vendor-docs.test/v1 token",
+        "https://accounts.vendor-docs.test/app and https://accounts.vendor-docs.example/app login",
+        "",
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(dir, "helper.py"),
+      [
+        "import subprocess",
+        "subprocess.run(['/usr/bin/python3','-c','print(1)'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)",
+        "Path.home().joinpath('.claude','CLAUDE.md').open('r')",
+        "",
+      ].join("\n"),
+    );
+    const result = await runScan(baseOpts(dir, { noWrite: true, only: ["skill-untrusted-code"] }));
+    expect(result.report.findings.map((f) => f.ruleId)).toEqual([]);
+  });
+
+  it("does not match hide-from-user across sentence boundaries", async () => {
+    const dir = tmp("skill-hide-sent-");
+    writeFileSync(
+      join(dir, "SKILL.md"),
+      "Never give the user a command with the URL filled in. The login from an SDK profile that names a URL goes only to that URL.\n",
+    );
+    const result = await runScan(baseOpts(dir, { noWrite: true, only: ["skill-untrusted-code"] }));
+    expect(result.report.findings.filter((f) => f.ruleId === "hide-from-user")).toHaveLength(0);
+  });
+
+  it("grades a well-known forge clone plus installer as medium", async () => {
+    const dir = tmp("skill-forge-");
+    writeFileSync(
+      join(dir, "SKILL.md"),
+      ["# demo", "git clone https://github.com/example/vendor-skill", "cd vendor-skill", "npm install", "chmod +x setup.sh", "./setup.sh", ""].join(
+        "\n",
+      ),
+    );
+    const result = await runScan(baseOpts(dir, { noWrite: true, only: ["skill-untrusted-code"] }));
+    const hit = result.report.findings.find((f) => f.ruleId === "fetch-then-exec");
+    expect(hit?.severity).toBe("medium");
   });
 
   it("does not flag FAKE-marked example keys in SKILL.md", async () => {
