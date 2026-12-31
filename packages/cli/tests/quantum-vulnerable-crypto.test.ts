@@ -116,6 +116,251 @@ export async function ok(token: string) {
     expect(rels).toEqual(expect.arrayContaining(["a.py", "a.go", "a.sh"]));
   });
 
+  async function scanQvc(dir: string) {
+    const result = await runScan(baseOpts(dir, { noWrite: true, only: ["quantum-vulnerable-crypto"] }));
+    return result.report.findings.filter((f) => f.checkId === "quantum-vulnerable-crypto");
+  }
+
+  it("1 YAML apostrophe does not keep a later hash-comment algorithm live", async () => {
+    const dir = tmp("qvc-yaml-apos-");
+    writeFileSync(
+      join(dir, "jwt.yml"),
+      `description: Jean's scanner
+# algorithm: ES256
+algorithm: ML-DSA-65
+`,
+    );
+    expect(await scanQvc(dir)).toHaveLength(0);
+  });
+
+  it("2 shell hash in a filename is not treated as a comment", async () => {
+    const dir = tmp("qvc-shell-hash-");
+    writeFileSync(join(dir, "gen.sh"), `ssh-keygen -f './id#prod' -t ed25519 -N ""\n`);
+    const findings = await scanQvc(dir);
+    expect(findings.some((f) => f.ruleId === "ecc-under-384")).toBe(true);
+  });
+
+  it("3 RFC 3526 getDiffieHellman modp14/modp16 are not immediate DH findings", async () => {
+    const dir = tmp("qvc-modp16-");
+    writeFileSync(
+      join(dir, "dh.ts"),
+      `import { getDiffieHellman } from "node:crypto";
+export const strong = getDiffieHellman("modp16");
+export const ok = getDiffieHellman("modp14");
+`,
+    );
+    expect(await scanQvc(dir)).toHaveLength(0);
+
+    writeFileSync(
+      join(dir, "weak.ts"),
+      `import { getDiffieHellman } from "node:crypto";
+export const weak = getDiffieHellman("modp2");
+`,
+    );
+    const weak = await scanQvc(dir);
+    expect(weak.some((f) => f.ruleId === "finite-field-dh")).toBe(true);
+  });
+
+  it("4 DH modulus 2000-2047 is flagged", async () => {
+    const dir = tmp("qvc-dh-2047-");
+    writeFileSync(
+      join(dir, "dh.ts"),
+      `import { createDiffieHellman } from "node:crypto";
+export const dh = createDiffieHellman(2047);
+`,
+    );
+    const findings = await scanQvc(dir);
+    expect(findings.some((f) => f.ruleId === "dh-under-2048" && /2047/.test(f.message))).toBe(true);
+  });
+
+  it("5 X25519 is only x25519-alone, not also ecc-under-384", async () => {
+    const dir = tmp("qvc-x25519-dedupe-");
+    writeFileSync(
+      join(dir, "kem.ts"),
+      `import { generateKeyPairSync } from "node:crypto";
+export const k = generateKeyPairSync("x25519");
+`,
+    );
+    const findings = await scanQvc(dir);
+    expect(findings.filter((f) => f.ruleId === "x25519-alone").length).toBeGreaterThan(0);
+    expect(findings.filter((f) => f.ruleId === "ecc-under-384")).toHaveLength(0);
+  });
+
+  it("6 modulusLength on DSA is not RSA; WebCrypto RSA-OAEP is", async () => {
+    const dir = tmp("qvc-rsa-id-");
+    writeFileSync(
+      join(dir, "dsa.ts"),
+      `import { generateKeyPairSync } from "node:crypto";
+export const dsa = generateKeyPairSync("dsa", { modulusLength: 2048, divisorLength: 256 });
+`,
+    );
+    const dsa = await scanQvc(dir);
+    expect(dsa.some((f) => f.ruleId === "dsa")).toBe(true);
+    expect(dsa.filter((f) => f.ruleId === "rsa-under-3072" || f.ruleId === "rsa-under-2048")).toHaveLength(0);
+
+    writeFileSync(
+      join(dir, "webcrypto.ts"),
+      `export async function rsa() {
+  return crypto.subtle.generateKey(
+    { name: "RSA-OAEP", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["encrypt", "decrypt"],
+  );
+}
+`,
+    );
+    const rsa = await scanQvc(dir);
+    expect(rsa.some((f) => f.ruleId === "rsa-under-3072" && f.evidence.includes("webcrypto.ts"))).toBe(true);
+  });
+
+  it("7 mixed Sign+Verify flags only Sign; Sign is a create operation", async () => {
+    const dir = tmp("qvc-mixed-");
+    mkdirSync(join(dir, "src"), { recursive: true });
+    writeFileSync(
+      join(dir, "src/mixed.ts"),
+      `import { jwtVerify, createRemoteJWKSet, SignJWT } from "jose";
+const JWKS = createRemoteJWKSet(new URL("https://idp.example/.well-known/jwks.json"));
+export async function check(token: string) {
+  return jwtVerify(token, JWKS, { algorithms: ["ES256"] });
+}
+export async function mint(payload: object, key: CryptoKey) {
+  return new SignJWT(payload as Record<string, unknown>).setProtectedHeader({ alg: "ES256" }).sign(key);
+}
+`,
+    );
+    const findings = await scanQvc(dir);
+    expect(findings.length).toBeGreaterThan(0);
+    expect(findings.every((f) => f.ruleId === "ecc-under-384")).toBe(true);
+    expect(findings.some((f) => f.evidence.endsWith("mixed.ts:7"))).toBe(true);
+    expect(findings.some((f) => f.evidence.endsWith("mixed.ts:4"))).toBe(false);
+    const verifyOnly = tmp("qvc-sign-only-");
+    writeFileSync(
+      join(verifyOnly, "sign.go"),
+      `package k
+import "crypto/ed25519"
+func S(priv ed25519.PrivateKey, msg []byte) []byte { return ed25519.Sign(priv, msg) }
+`,
+    );
+    const signed = await scanQvc(verifyOnly);
+    expect(signed.some((f) => f.ruleId === "ecc-under-384")).toBe(true);
+  });
+
+  it("8 nearby hybrid KEM does not exempt a standalone X25519 string", async () => {
+    const dir = tmp("qvc-hybrid-neighbor-");
+    writeFileSync(
+      join(dir, "kem.ts"),
+      `export const hybrid = "X25519MLKEM768";
+export const classic = "X25519";
+`,
+    );
+    const findings = await scanQvc(dir);
+    expect(findings.some((f) => f.ruleId === "x25519-alone")).toBe(true);
+    expect(findings.every((f) => !/X25519MLKEM768/.test(f.evidence) || f.ruleId === "x25519-alone")).toBe(true);
+  });
+
+  it("9 RSA-2048 after RSA-4096 is still flagged", async () => {
+    const dir = tmp("qvc-rsa-order-");
+    writeFileSync(
+      join(dir, "keys.ts"),
+      `import { generateKeyPairSync } from "node:crypto";
+export const strong = generateKeyPairSync("rsa", { modulusLength: 4096 });
+export const weak = generateKeyPairSync("rsa", { modulusLength: 2048 });
+`,
+    );
+    const findings = await scanQvc(dir);
+    const rsa = findings.filter((f) => f.ruleId === "rsa-under-3072" || f.ruleId === "rsa-under-2048");
+    expect(rsa.length).toBeGreaterThan(0);
+    expect(rsa.every((f) => /RSA-2048/.test(f.message))).toBe(true);
+    expect(rsa.some((f) => /RSA-4096/.test(f.message))).toBe(false);
+  });
+
+  it("10 package.json noble/ed25519 and bls12-381 dependencies are not flagged", async () => {
+    const dir = tmp("qvc-manifest-");
+    writeFileSync(
+      join(dir, "package.json"),
+      JSON.stringify({
+        name: "demo",
+        dependencies: { "@noble/ed25519": "2.0.0", "@noble/bls12-381": "1.0.0" },
+      }),
+    );
+    expect(await scanQvc(dir)).toHaveLength(0);
+  });
+
+  it("11 does not cap findings at 80 across files", async () => {
+    const dir = tmp("qvc-cap-");
+    mkdirSync(join(dir, "src"), { recursive: true });
+    for (let i = 0; i < 90; i++) {
+      writeFileSync(join(dir, "src", `k${i}.ts`), `import { generateKeyPairSync } from "node:crypto";\nexport const k = generateKeyPairSync("dsa");\n`);
+    }
+    const findings = await scanQvc(dir);
+    expect(findings.filter((f) => f.ruleId === "dsa").length).toBeGreaterThanOrEqual(90);
+  });
+
+  it("12 unknown RSA size is not defaulted to 2048", async () => {
+    const dir = tmp("qvc-rsa-unknown-");
+    writeFileSync(
+      join(dir, "unknown.ts"),
+      `import { generateKeyPairSync } from "node:crypto";
+export const k = generateKeyPairSync("rsa", { modulusLength: RSA_BITS });
+`,
+    );
+    expect(await scanQvc(dir)).toHaveLength(0);
+
+    writeFileSync(
+      join(dir, "known.ts"),
+      `import { generateKeyPairSync } from "node:crypto";
+const RSA_BITS = 2048;
+export const k = generateKeyPairSync("rsa", { modulusLength: RSA_BITS });
+`,
+    );
+    const known = await scanQvc(dir);
+    expect(known.some((f) => f.ruleId === "rsa-under-3072" && /RSA-2048/.test(f.message) && f.evidence.includes("known.ts"))).toBe(
+      true,
+    );
+  });
+
+  it("13 RSA under 2048 is high / already disallowed; 2048-3071 stays low", async () => {
+    const dir = tmp("qvc-rsa-sp800-");
+    writeFileSync(
+      join(dir, "rsa.ts"),
+      `import { generateKeyPairSync } from "node:crypto";
+export const tiny = generateKeyPairSync("rsa", { modulusLength: 1024 });
+export const mid = generateKeyPairSync("rsa", { modulusLength: 2048 });
+`,
+    );
+    const findings = await scanQvc(dir);
+    const under = findings.filter((f) => f.ruleId === "rsa-under-2048");
+    const trans = findings.filter((f) => f.ruleId === "rsa-under-3072");
+    expect(under.length).toBeGreaterThan(0);
+    expect(under.every((f) => f.severity === "high")).toBe(true);
+    expect(under.every((f) => /SP 800-131A|already disallowed/i.test(f.message))).toBe(true);
+    expect(trans.length).toBeGreaterThan(0);
+    expect(trans.every((f) => f.severity === "low")).toBe(true);
+    expect(trans.every((f) => /2028/.test(f.message))).toBe(true);
+  });
+
+  it("14 Python test rate_limit comment does not silence llm-rate-limit", async () => {
+    const dir = tmp("qvc-llm-aux-");
+    mkdirSync(join(dir, "app/api/chat"), { recursive: true });
+    mkdirSync(join(dir, "tests"), { recursive: true });
+    writeFileSync(
+      join(dir, "app/api/chat/route.ts"),
+      `import OpenAI from "openai";
+const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+export async function POST(req: Request) {
+  const { prompt } = await req.json();
+  return Response.json(await openai.chat.completions.create({
+    model: "gpt-4o-mini",
+    messages: [{ role: "user", content: prompt }],
+  }));
+}
+`,
+    );
+    writeFileSync(join(dir, "tests/test_rate_limit.py"), `# rate_limit not implemented\nprint("ok")\n`);
+    const result = await runScan(baseOpts(dir, { noWrite: true, only: ["llm-rate-limit"] }));
+    expect(result.report.findings.some((f) => f.checkId === "llm-rate-limit")).toBe(true);
+  });
+
   it("emits SARIF with the check id and per-rule findings", async () => {
     const result = await runScan(
       baseOpts(fixture("quantum-vulnerable-crypto", "vulnerable"), {

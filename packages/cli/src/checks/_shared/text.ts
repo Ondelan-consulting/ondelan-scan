@@ -182,16 +182,35 @@ export function isTestPath(rel: string): boolean {
   );
 }
 
+export type HashCommentKind = "python" | "yaml" | "shell";
+
+function isYamlSingleQuoteStart(src: string, i: number): boolean {
+  let j = i - 1;
+  while (j >= 0 && (src[j] === " " || src[j] === "\t")) j -= 1;
+  if (j < 0) return true;
+  const p = src[j];
+  return p === ":" || p === "-" || p === "[" || p === "{" || p === "," || p === "\n" || p === "=";
+}
+
+function isShellHashComment(src: string, i: number): boolean {
+  if (i === 0) return true;
+  const prev = src[i - 1];
+  if (prev === "$") return false;
+  if (prev === "{" && i >= 2 && src[i - 2] === "$") return false;
+  return prev === "\n" || prev === " " || prev === "\t" || prev === ";" || prev === "(" || prev === "{";
+}
+
 /**
  * Replace `# ...` line comments with spaces (newlines kept) so regex indexes
- * still map to the original source. Strings, including Python triples, stay.
+ * still map to the original source. Kind-specific so YAML apostrophes and
+ * shell `${#name}` / `id#prod` are not treated as comments.
  */
-export function blankHashComments(src: string): string {
+export function blankHashComments(src: string, kind: HashCommentKind = "python"): string {
   const out: string[] = [];
   let i = 0;
   while (i < src.length) {
     const c = src[i];
-    if ((c === "'" || c === '"') && src[i + 1] === c && src[i + 2] === c) {
+    if (kind === "python" && (c === "'" || c === '"') && src[i + 1] === c && src[i + 2] === c) {
       const q = c;
       let j = i + 3;
       while (j < src.length) {
@@ -205,16 +224,23 @@ export function blankHashComments(src: string): string {
       i = j;
       continue;
     }
-    if (c === "'" || c === '"' || c === "`") {
+    if (c === '"' || c === "`" || (c === "'" && (kind !== "yaml" || isYamlSingleQuoteStart(src, i)))) {
       const q = c;
       let j = i + 1;
       while (j < src.length) {
-        if (src[j] === "\\") {
+        if (kind === "yaml" && q === "'" && src[j] === "'" && src[j + 1] === "'") {
+          j += 2;
+          continue;
+        }
+        if (src[j] === "\\" && q !== "'") {
           j += 2;
           continue;
         }
         if (src[j] === q) {
           j += 1;
+          break;
+        }
+        if (src[j] === "\n" && kind === "yaml" && q === "'") {
           break;
         }
         j += 1;
@@ -224,11 +250,14 @@ export function blankHashComments(src: string): string {
       continue;
     }
     if (c === "#") {
-      const nl = src.indexOf("\n", i);
-      const end = nl === -1 ? src.length : nl;
-      out.push(" ".repeat(end - i));
-      i = end;
-      continue;
+      const comment = kind === "shell" ? isShellHashComment(src, i) : true;
+      if (comment) {
+        const nl = src.indexOf("\n", i);
+        const end = nl === -1 ? src.length : nl;
+        out.push(" ".repeat(end - i));
+        i = end;
+        continue;
+      }
     }
     out.push(c ?? "");
     i += 1;
@@ -243,6 +272,9 @@ export const NON_JWT_AUTH =
 export const GET_SESSION_ONLY = /getSession\s*\(/;
 
 export const CODE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs|sql)$/i;
+
+/** Languages added to the walker for crypto (and similar) checks. LLM spend/rate checks skip these. */
+export const AUX_INDEXED_LANG = /\.(py|go|sh|bash|zsh)$/i;
 
 export const STRIPE_SIGNATURE =
   /constructEvent(?:Async)?\s*\(|verifyStripeSignature\s*\(/;

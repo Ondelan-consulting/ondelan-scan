@@ -97,7 +97,7 @@ A test runs this fixture and asserts the README listing count matches a real sca
 | LLM spend | Provider calls with no auth, rate limit, or daily token cap |
 | Agents | Prompt injection concat/sinks, MCP shell/filesystem, SKILL.md that pipes a download to a shell |
 | Config | `verify_jwt = false` + service key, roles from `user_metadata`, open Firebase rules, typosquat packages, service-role Storage before authz, swallowed secret-read errors, `pg_catalog` SQL-keyword calls, nullable boolean auth gates |
-| Crypto | DSA, weak/finite-field DH, pairing ECC (mitigate now); P-256/Ed25519/X25519 for new signatures or keys (disallowed after 2027-12-31); RSA under 3072 and P-384/P-521 for new signing (deprecated after 2028) |
+| Crypto | DSA, weak/finite-field DH, pairing ECC, RSA under 2048 (mitigate now); P-256/Ed25519/X25519 for new signatures or keys (disallowed after 2027-12-31); RSA 2048-3071 and P-384/P-521 for new signing (deprecated after 2028) |
 | Live DB | `--db` read-only: RLS off, too-broad policies, SECURITY DEFINER, public/listable storage |
 
 List every check:

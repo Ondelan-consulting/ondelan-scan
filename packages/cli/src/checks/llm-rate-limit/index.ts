@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { evidence } from "../../walk.js";
-import { LLM_CALL, LLM_IMPORT, RATE_LIMIT, has } from "../_shared/text.js";
+import { AUX_INDEXED_LANG, CODE_FILE, LLM_CALL, LLM_IMPORT, RATE_LIMIT, has, isTestPath } from "../_shared/text.js";
 import { finding, type Check, type Finding } from "../types.js";
 import { llmBudgetFix } from "../../fix/templates.js";
 
@@ -22,10 +22,13 @@ const check: Check = {
     ],
   },
   async detect(ctx) {
-    const projectLimited = ctx.files.some((f) => has(f.content, RATE_LIMIT));
+    const projectLimited = ctx.files.some(
+      (f) => CODE_FILE.test(f.relPath) && !isTestPath(f.relPath) && has(f.content, RATE_LIMIT),
+    );
     const findings: Finding[] = [];
     for (const file of ctx.files) {
       if (file.kind === "bundle" || file.kind === "migration") continue;
+      if (isTestPath(file.relPath) || AUX_INDEXED_LANG.test(file.relPath)) continue;
       if (!has(file.content, LLM_CALL) && !has(file.content, LLM_IMPORT)) continue;
       if (has(file.content, RATE_LIMIT) || projectLimited) continue;
       const idx = file.content.search(LLM_CALL);
