@@ -2,6 +2,21 @@
 
 Versions follow semver on the published packages (`ondelan-scan` and `ondelan-scan-mcp`). Tags are `vX.Y.Z`. Do not publish from an agent; Lead cuts the tag.
 
+## 0.3.2
+
+### Added
+
+- Defensive static inspection of agent skills (S17), informed by Snyk’s 9 Nov 2026 research [Re-Assessing the Security of the Agent Skill Ecosystem](https://research.snyk.io/blog/skill-analysis/). Any directory that contains `SKILL.md` is a skill package, including the scan root.
+- `skill-binaries` detects ELF / Mach-O / PE by header (not extension or size) in skill folders and conventional skill trees.
+- `skill-untrusted-code` inspects scripts inside those folders for obfuscated JavaScript, packed self-extracting installers, `eval`/`exec` of decoded payloads (including under `dist/`/`build/`/`out`), fetch-then-execute, writes to global agent instruction files (`~`, `$HOME`, `Path.home()`, `%USERPROFILE%`, append/write only), concealment of URLs or actions from the user (per sentence; “don’t show the API key” is skipped), lookalike credential hosts across the skill’s files, and hardcoded secrets (redacted; `FAKE`-marked `SKILL.md` examples skipped).
+- YAML `s17-malicious-skill-text` adds process substitution (`bash <(curl ...)`) and per-pattern severity. `curl | bash` is **medium** (unverifiable dependency). Override text stays **critical**.
+- Inline `ondelan-ignore` inside a skill cannot hide these three checks. Project-root `.ondelan-scanignore` still applies.
+- Skill checks reuse walker-indexed `.py` / `.go` / `.sh` / `.bash` / `.zsh` instead of re-reading those files. Natives and types the walker does not index are still collected separately.
+
+### Not published
+
+This repo bump does not publish to npm. Lead publishes with a `v0.3.2` tag after trusted publishing is enabled.
+
 ## 0.3.1
 
 ### Added

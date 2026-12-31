@@ -35,6 +35,7 @@ const STATIC_IDS = [
   "s17-malicious-skill-text",
   "s7-client-supplied-id",
   "skill-binaries",
+  "skill-untrusted-code",
   "nextjs-server-action-auth",
   "ssrf-user-fetch",
   "jwt-unverified",

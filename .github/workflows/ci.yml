@@ -111,6 +111,7 @@ jobs:
           "$BIN" --list-checks | grep -q secrets-client-exposure
           "$BIN" --list-checks | grep -q s8-user-metadata-roles
           "$BIN" --list-checks | grep -q skill-binaries
+          "$BIN" --list-checks | grep -q skill-untrusted-code
           "$BIN" --list-checks | grep -q pg-catalog-sql-keywords
           "$BIN" --list-checks | grep -q silent-secret-read
           "$BIN" --list-checks | grep -q nullable-bool-auth-gate

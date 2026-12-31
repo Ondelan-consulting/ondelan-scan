@@ -24,7 +24,7 @@ Scan only what you own. Evidence, not verdicts. Secrets redacted to a vendor pre
 | S14 | Prompt injection concat / sinks (`dangerouslySetInnerHTML`, `eval`, `exec`) | static (test harness is paid) |
 | S15 | MCP servers with too much access | static |
 | S16 | Agent auto-run / auto-approve | static YAML |
-| S17 | Malicious skill text (pipe-to-shell, exfil URL, hidden instructions, binaries) | static YAML + skill-binaries (updated name feed is paid) |
+| S17 | Malicious skill text (pipe-to-shell, exfil URL, hidden instructions), native skill binaries by header, covert skill scripts | static YAML + skill-binaries + skill-untrusted-code (updated name feed is paid). Not in scope: third-party content exposure, generic system modification, financial capability, or judging fake "official" claims. |
 | S18 | Typosquat / hallucinated packages | static edit-distance; registry 404 only with --online |
 | S19 | Platform advisory checklist | static informational |
 | S20 | Destructive migrations / terraform destroy | static checklist |
@@ -43,4 +43,4 @@ Scan only what you own. Evidence, not verdicts. Secrets redacted to a vendor pre
 
 ## Paid, not in this repo
 
-Two-account IDOR, AI-written fixes reviewed by Jean, Stripe logic / LLM cost-abuse / prompt-injection test review, hosted continuous scans + attack-pattern feed, signed reports. See report section "Not checked / available in the paid review" and the $149 / $29 / $499 CTAs.
+Two-account IDOR, human-reviewed AI-written fixes, Stripe logic / LLM cost-abuse / prompt-injection test review, hosted continuous scans + attack-pattern feed, signed reports. See report section "Outside static scanner scope". For consulting, [Ondelan Conseil](https://ondelan.com) (`hello@ondelan.com`).

@@ -6,7 +6,7 @@ Ondelan Scan v0.1 ships as:
 
 - npm CLI `ondelan-scan` (this repo, `packages/cli`)
 - brochure at `https://ondelan.com/scan/` (ondelan.com, not this repo's GitHub Pages)
-- $149 human-signed review at `https://ondelan.com/security-review/`
+- Human-signed review and other consulting: [Ondelan Conseil](https://ondelan.com) (`hello@ondelan.com`). Brochure: `https://ondelan.com/scan/`
 
 GitHub Pages publishes **only** `.github/pages-stub/` (a meta-refresh plus a link to `https://ondelan.com/scan/`). `apps/web` still builds in CI so the landing source stays green; it is **not** deployed. **Do not attach a CNAME.**
 
@@ -17,7 +17,7 @@ CI still runs `npm run build` (CLI + `apps/web`). npm publish is still a git tag
 - GitHub: `Ondelan-consulting/ondelan-scan` (public)
 - npmjs.com account or org
 - DNS for `ondelan.com` (wherever the zone lives today). The brochure is already on that host at `/scan/`.
-- Stripe Payment Links already exist for the $29 kit and $499 audit. The $149 CTA in this repo is `https://ondelan.com/security-review/`.
+- Consulting and reviews: [Ondelan Conseil](https://ondelan.com) (`hello@ondelan.com`). Do not add Stripe Payment Links or fixed-price CTAs to this repo.
 - Google account with Firebase: **later**, only if you add Cloud Functions. Do not deploy Hosting. Do not point GitHub Pages at a custom domain.
 
 ## 1. npm account / org with 2FA, then publish
@@ -85,11 +85,10 @@ If `ondelan-scan` is taken, stop and rename (for example `@ondelan/scan`) in `pa
 
 ## 3. Brochure and review URLs
 
-The public landing is https://ondelan.com/scan/. The $149 review is https://ondelan.com/security-review/. Confirm:
+The public landing is https://ondelan.com/scan/. Consulting: https://ondelan.com and hello@ondelan.com. Confirm:
 
 - `npx ondelan-scan` copy
-- $149 review link (ondelan.com, not a Stripe Payment Link)
-- $29 / $499 Stripe links still work
+- ondelan.com links (not a Stripe Payment Link)
 - Terms and Privacy on the brochure
 - `https://` padlock
 
@@ -103,8 +102,8 @@ Optional: add `/scan/` to the ondelan.com sitemap later. Not required for v0.1.
 
 ## 5. Product copy you should eyeball
 
-- $149 URL in `packages/cli/src/cta.ts` and `apps/web/index.html` (`https://ondelan.com/security-review/`)
-- $29 / $499 Stripe Payment Links in the same files
+- Site and email in `packages/cli/src/cta.ts` and `apps/web/index.html` (`https://ondelan.com`, `hello@ondelan.com`)
+- No Stripe Payment Links or fixed consulting prices in those files
 - `hello@ondelan.com` / `security@ondelan.com` inboxes exist
 - npm description and GitHub About: "Free local scanner for Supabase + Stripe + LLM apps. Scan only what you own."
 - GitHub About homepage: `https://ondelan.com/scan/`

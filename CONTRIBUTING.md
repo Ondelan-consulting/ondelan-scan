@@ -27,7 +27,7 @@ Checks are plugins. Prefer a **YAML rule** in `skills/<id>.yaml` when a glob + r
    - `modes`: `static` (repo files), `live-db` (read-only `--db`), or `active` (opt-in live HTTP, ownership required)
    - `references`: the advisory URL plus any vendor docs
 4. Implement `detect(ctx)` so it returns findings with **evidence** (`file:line` or `schema.table / policy`) and a **fix** string. Never put secrets or connection strings in findings; use `redactSecret()`.
-5. Add `suggestFix()` when a deterministic patch exists: SQL plus matching rollback SQL, and/or a TypeScript snippet. `--fix` **prints** suggested, unreviewed patches and does not change git. `--fix-commit` writes them onto a **new local git branch** after a printed notice. Neither flag pushes or applies SQL. Do not add AI-written or Jean-reviewed patches here (paid).
+5. Add `suggestFix()` when a deterministic patch exists: SQL plus matching rollback SQL, and/or a TypeScript snippet. `--fix` **prints** suggested, unreviewed patches and does not change git. `--fix-commit` writes them onto a **new local git branch** after a printed notice. Neither flag pushes or applies SQL. Do not add AI-written or human-reviewed paid patches here.
 6. Add fixtures:
    - `packages/cli/tests/fixtures/<id>/vulnerable/` must produce at least one finding for this check
    - `packages/cli/tests/fixtures/<id>/safe/` must produce **zero** findings for this check (false-positive guard)

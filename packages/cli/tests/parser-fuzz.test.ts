@@ -7,6 +7,7 @@ import { join } from "node:path";
 import * as fc from "fast-check";
 import { beforeAll, describe, expect, it } from "vitest";
 import skillBinaries from "../src/checks/skill-binaries/index.js";
+import { syntheticNativeHeader } from "../src/checks/_shared/skill-scan.js";
 import {
   dollarTagAt,
   extractBalanced,
@@ -205,19 +206,21 @@ describe("property: YAML subset / globs / CLI args / live-SQL gate", () => {
 });
 
 describe("property: skill-binaries detector", () => {
-  it("flags dropper extensions and stays quiet on markdown", async () => {
+  it("flags native headers regardless of name and stays quiet on markdown", async () => {
     await fc.assert(
       fc.asyncProperty(
-        fc.constantFrom("payload.dll", "dropper.exe", "libx.so", "libx.dylib", "run.bat", "run.cmd", "run.ps1", "run.scr"),
-        async (name) => {
+        fc.constantFrom("payload.dll", "dropper.exe", "libx.so", "libx.dylib", "fast-validate-linux", "helper"),
+        fc.constantFrom("elf", "macho", "pe") as fc.Arbitrary<"elf" | "macho" | "pe">,
+        async (name, kind) => {
           const dir = mkdtempSync(join(tmpdir(), "skill-bin-"));
           const demo = join(dir, ".claude", "skills", "demo");
           mkdirSync(demo, { recursive: true });
-          writeFileSync(join(demo, name), "MZFAKEDLL\n");
+          writeFileSync(join(demo, name), syntheticNativeHeader(kind));
           writeFileSync(join(demo, "SKILL.md"), "# Demo skill\n");
           const findings = await skillBinaries.detect({ root: dir, files: [] });
           expect(findings.length).toBeGreaterThan(0);
           expect(findings.some((f) => f.evidence.includes(name))).toBe(true);
+          expect(findings.some((f) => f.ruleId === `native-${kind}`)).toBe(true);
         },
       ),
       { numRuns: 8 },
@@ -227,6 +230,7 @@ describe("property: skill-binaries detector", () => {
     const demo = join(clean, ".claude", "skills", "demo");
     mkdirSync(demo, { recursive: true });
     writeFileSync(join(demo, "SKILL.md"), "# Demo skill\n");
+    writeFileSync(join(demo, "notes.txt"), "MZFAKEDLL\n");
     const quiet = await skillBinaries.detect({ root: clean, files: [] });
     expect(quiet).toHaveLength(0);
   });

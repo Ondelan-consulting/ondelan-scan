@@ -26,10 +26,12 @@ patterns:
   - glob: "**/*.ts"
     regex: "foo"
     message: "bar"
+    severity: high
 `);
     const rule = asRule(obj);
     expect(rule.id).toBe("demo");
     expect(rule.patterns[0]?.regex).toBe("foo");
+    expect(rule.patterns[0]?.severity).toBe("high");
   });
 
   it("unescapes double-quoted regex so \\\\s is whitespace", () => {

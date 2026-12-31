@@ -42,7 +42,7 @@ function toCheck(rule: YamlRule): Check {
     if (!pat.regex) return [];
     try {
       const flags = pat.flags?.includes("g") ? pat.flags : `${pat.flags ?? ""}g`;
-      return [{ glob: pat.glob, message: pat.message, re: new RegExp(pat.regex, flags) }];
+      return [{ glob: pat.glob, message: pat.message, severity: pat.severity, re: new RegExp(pat.regex, flags) }];
     } catch {
       return [];
     }
@@ -65,6 +65,7 @@ function toCheck(rule: YamlRule): Check {
                 evidence: evidence(file, m.index),
                 message: pat.message || rule.title,
                 fix: `${rule.fix} (suggested, unreviewed)`,
+                severity: pat.severity,
               }),
             );
             if (m[0].length === 0) re.lastIndex++;

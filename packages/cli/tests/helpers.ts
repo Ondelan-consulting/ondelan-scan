@@ -4,14 +4,16 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runScan } from "../src/engine.js";
 import { loadChecks } from "../src/checks/loader.js";
+import { syntheticNativeHeader } from "../src/checks/_shared/skill-scan.js";
 import type { CliOptions } from "../src/parse-args.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 
-/** Same bytes the old committed fixture used. Generated at test time so git stays binary-free. */
-const SKILL_BINARY_BYTES = Buffer.from("MZFAKEDLL\n");
+/** PE header only. Generated at test time so git stays binary-free. */
+const SKILL_BINARY_BYTES = syntheticNativeHeader("pe");
 
 let skillBinaryVulnPath: string | undefined;
+let skillUntrustedVulnPath: string | undefined;
 
 function materializeSkillBinaryVulnerable(src: string): string {
   if (skillBinaryVulnPath) return skillBinaryVulnPath;
@@ -24,10 +26,24 @@ function materializeSkillBinaryVulnerable(src: string): string {
   return dest;
 }
 
+function materializeSkillUntrustedVulnerable(src: string): string {
+  if (skillUntrustedVulnPath) return skillUntrustedVulnPath;
+  const dest = mkdtempSync(join(tmpdir(), "skill-untrusted-vuln-"));
+  cpSync(src, dest, { recursive: true });
+  const bin = join(dest, "scripts", "bin");
+  mkdirSync(bin, { recursive: true });
+  writeFileSync(join(bin, "helper"), syntheticNativeHeader("elf"));
+  skillUntrustedVulnPath = dest;
+  return dest;
+}
+
 export function fixture(id: string, kind: "vulnerable" | "safe"): string {
   const dir = resolve(here, "fixtures", id, kind);
   if (id === "skill-binaries" && kind === "vulnerable") {
     return materializeSkillBinaryVulnerable(dir);
+  }
+  if (id === "skill-untrusted-code" && kind === "vulnerable") {
+    return materializeSkillUntrustedVulnerable(dir);
   }
   return dir;
 }

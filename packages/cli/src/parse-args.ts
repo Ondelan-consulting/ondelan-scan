@@ -406,6 +406,10 @@ Suppression (accepted findings; listed as suppressed, never dropped silently):
                         -- ondelan-ignore destructive-prod -- reason: already-applied cleanup
                         There is no sidecar file that suppresses one check
                         on one path; .ondelan-scanignore skips every check.
+                        Inline ignore is not applied to skill-binaries,
+                        s17-malicious-skill-text, or skill-untrusted-code
+                        (a skill must not hide those findings). Use
+                        .ondelan-scanignore at the project root instead.
 
   ondelan-scan init --agent ${AGENT_KINDS.join("|")} [--path <dir>] [--dry-run]
                         Create missing agent/MCP files. cursor|claude|all also install the

@@ -135,6 +135,7 @@ export function isPlaceholderSecret(value: string): boolean {
   if (/^postgres(?:ql)?:\/\//i.test(v)) {
     if (/^postgres(?:ql)?:\/\/postgres:postgres@/i.test(v)) return true;
   }
+  if (/:\/\/[^/@\s]+:(?:password|pass|user|username|secret|required)@/i.test(v)) return true;
   const payload = v.includes("://") ? (v.split("://")[1]?.split("@")[0] ?? v) : v;
   const material = payload.replace(
     /^(?:sk_(?:live|test)_|rk_(?:live|test)_|whsec_|sk-ant-|sk-proj-|gsk_|sb_secret_|sbp_|ghp_|github_pat_|xox[bpas]-)/i,

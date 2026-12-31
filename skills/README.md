@@ -16,4 +16,4 @@ They describe **conditions** from public 2025–2026 incidents. They are not exp
 
 The CLI auto-loads every `*.yaml` here (and `packages/cli/skills` in the published tarball). Coding agents load the SKILL.md files.
 
-Catalog: `docs/intrusion-skills.md` (copied from the internal 21-skill list). Paid items (cross-user IDOR, hosted feed, Jean-reviewed fixes) are **not** implemented here.
+Catalog: `docs/intrusion-skills.md` (copied from the internal 21-skill list). Paid items (cross-user IDOR, hosted feed, human-reviewed fixes) are **not** implemented here.
