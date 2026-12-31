@@ -10,6 +10,7 @@ export default defineConfig({
     exclude: [
       "**/node_modules/**",
       "**/dist/**",
+      "tests/fixtures/**",
       ...(nodeMajor < 22 ? ["tests/parser-fuzz.test.ts"] : []),
     ],
     testTimeout: 20_000,

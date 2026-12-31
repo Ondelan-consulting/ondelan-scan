@@ -1,0 +1,5 @@
+auth:
+  algorithm: ES256
+  fallback: EdDSA
+jwk:
+  crv: P-256

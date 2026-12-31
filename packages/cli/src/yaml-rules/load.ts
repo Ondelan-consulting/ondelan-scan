@@ -22,6 +22,7 @@ const CATEGORIES = new Set<Category>([
   "firebase",
   "supply-chain",
   "checklist",
+  "crypto",
 ]);
 
 function toCheck(rule: YamlRule): Check {

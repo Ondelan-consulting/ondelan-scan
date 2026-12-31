@@ -188,6 +188,7 @@ const STATIC_CASES: CheckCase[] = [
   { id: "unbounded-definer-payload", file: "supabase/migrations/001.sql", severity: "medium" },
   { id: "service-role-storage-authz", file: "supabase/functions/read-doc/index.ts", severity: "high" },
   { id: "silent-secret-read", file: "supabase/functions/cron-worker/index.ts", severity: "medium" },
+  { id: "quantum-vulnerable-crypto", file: "src/dsa.ts", severity: "high", ruleId: "dsa" },
 ];
 
 describe("e2e matrix: every static check (vulnerable + safe)", () => {

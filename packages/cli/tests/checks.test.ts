@@ -45,6 +45,7 @@ const STATIC_IDS = [
   "unbounded-definer-payload",
   "service-role-storage-authz",
   "silent-secret-read",
+  "quantum-vulnerable-crypto",
 ] as const;
 
 describe("check loader", () => {

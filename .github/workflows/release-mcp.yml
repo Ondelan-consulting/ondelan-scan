@@ -2,7 +2,7 @@
 # Jean: enable npm trusted publishing for this GitHub repo + workflow
 # (https://docs.npmjs.com/trusted-publishers) and 2FA on the npm account.
 # Do not store an npm token. This workflow runs only for semver tags such as
-# mcp-v0.2.5 (not a floating mcp-v0 tag).
+# mcp-v0.3.0 (not a floating mcp-v0 tag).
 #
 # Trusted Publisher fields on https://www.npmjs.com/package/ondelan-scan-mcp/access :
 #   Organization: Ondelan-consulting

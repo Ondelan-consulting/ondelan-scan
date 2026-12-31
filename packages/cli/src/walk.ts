@@ -144,6 +144,13 @@ const TEXT_EXT = new Set([
   ".mdx",
   ".md",
   ".rules",
+  // Indexed for crypto and similar checks. LLM spend/rate checks must not
+  // treat these as JS surfaces (filter with AUX_INDEXED_LANG / CODE_FILE).
+  ".py",
+  ".go",
+  ".sh",
+  ".bash",
+  ".zsh",
 ]);
 
 export function scanTruncatedNote(flag: "--max-files" | "--max-bytes", limit: number): string {

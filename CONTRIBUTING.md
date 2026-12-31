@@ -80,6 +80,7 @@ List every check with `npx ondelan-scan --list-checks`.
 | `cors` | static |
 | `live-db` | live-db |
 | `active` | active |
+| `crypto` | static |
 
 Active checks must refuse unless the user passed `--i-own-this` **and** ownership proof (`--db` for the same Supabase project, or a token at `/.well-known/ondelan-scan.txt`). Probes are GET/HEAD only, rate-limited, and never write or brute-force.
 
