@@ -232,7 +232,7 @@ export function blankHashComments(src: string, kind: HashCommentKind = "python")
           j += 2;
           continue;
         }
-        if (src[j] === "\\" && q !== "'") {
+        if (src[j] === "\\" && (kind === "python" || q !== "'")) {
           j += 2;
           continue;
         }

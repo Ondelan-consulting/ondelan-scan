@@ -391,6 +391,101 @@ export async function POST(req: Request) {
     expect(spend.report.findings.some((f) => f.checkId === "llm-spend-cap")).toBe(true);
   });
 
+  it("15 Python escaped apostrophe does not keep a later hash-comment algorithm live", async () => {
+    const dir = tmp("qvc-py-escape-");
+    writeFileSync(
+      join(dir, "app.py"),
+      `label = 'don\\'t'
+# algorithm: ES256
+print(label)
+`,
+    );
+    expect(await scanQvc(dir)).toHaveLength(0);
+  });
+
+  it("16 multiline jwtVerify options stay verification-only next to SignJWT", async () => {
+    const dir = tmp("qvc-ml-jwt-");
+    writeFileSync(
+      join(dir, "auth.ts"),
+      `import { jwtVerify, createRemoteJWKSet, SignJWT } from "jose";
+const JWKS = createRemoteJWKSet(new URL("https://idp.example/.well-known/jwks.json"));
+export async function check(token: string) {
+  return jwtVerify(token, JWKS, {
+    algorithms: ["ES256"]
+  });
+}
+export async function mint(payload: object, key: CryptoKey) {
+  return new SignJWT(payload as Record<string, unknown>).setProtectedHeader({ alg: "ES256" }).sign(key);
+}
+`,
+    );
+    const findings = await scanQvc(dir);
+    expect(findings.some((f) => f.ruleId === "ecc-under-384" && f.evidence.endsWith("auth.ts:9"))).toBe(true);
+    expect(findings.some((f) => f.evidence.endsWith("auth.ts:5"))).toBe(false);
+  });
+
+  it("17 nested generateKeyPairSync calls keep their own RSA sizes", async () => {
+    const dir = tmp("qvc-nested-rsa-");
+    writeFileSync(
+      join(dir, "keys.ts"),
+      `import { generateKeyPairSync } from "node:crypto";
+export const both = Promise.all([
+  generateKeyPairSync("rsa", { modulusLength: 4096 }),
+  generateKeyPairSync("rsa", { modulusLength: 2048 }),
+]);
+`,
+    );
+    const rsa = (await scanQvc(dir)).filter((f) => f.ruleId === "rsa-under-3072" || f.ruleId === "rsa-under-2048");
+    expect(rsa.every((f) => /RSA-2048/.test(f.message))).toBe(true);
+    expect(rsa.some((f) => /RSA-4096/.test(f.message))).toBe(false);
+    expect(rsa.length).toBeGreaterThan(0);
+  });
+
+  it("18 RSA_BITS is resolved at the call, not the first file assignment", async () => {
+    const dir = tmp("qvc-rsa-scope-");
+    writeFileSync(
+      join(dir, "keys.ts"),
+      `import { generateKeyPairSync } from "node:crypto";
+function strong() {
+  const RSA_BITS = 4096;
+  return generateKeyPairSync("rsa", { modulusLength: RSA_BITS });
+}
+function weak() {
+  const RSA_BITS = 1024;
+  return generateKeyPairSync("rsa", { modulusLength: RSA_BITS });
+}
+export { strong, weak };
+`,
+    );
+    const findings = await scanQvc(dir);
+    expect(findings.some((f) => f.ruleId === "rsa-under-2048" && /RSA-1024/.test(f.message))).toBe(true);
+    expect(findings.some((f) => /RSA-4096/.test(f.message))).toBe(false);
+
+    const re = tmp("qvc-rsa-reassign-");
+    writeFileSync(
+      join(re, "re.ts"),
+      `import { generateKeyPairSync } from "node:crypto";
+let RSA_BITS = 4096;
+RSA_BITS = 1024;
+export const k = generateKeyPairSync("rsa", { modulusLength: RSA_BITS });
+`,
+    );
+    expect((await scanQvc(re)).filter((f) => f.ruleId === "rsa-under-2048" || f.ruleId === "rsa-under-3072")).toHaveLength(0);
+  });
+
+  it("19 incomplete numeric prefixes are not treated as key sizes", async () => {
+    const dir = tmp("qvc-rsa-lit-");
+    writeFileSync(
+      join(dir, "keys.ts"),
+      `import { generateKeyPairSync } from "node:crypto";
+export const a = generateKeyPairSync("rsa", { modulusLength: 4_096 });
+export const b = generateKeyPairSync("rsa", { modulusLength: 0x1000 });
+export const c = generateKeyPairSync("rsa", { modulusLength: 1024 * 4 });
+`,
+    );
+    expect(await scanQvc(dir)).toHaveLength(0);
+  });
+
   it("emits SARIF with the check id and per-rule findings", async () => {
     const result = await runScan(
       baseOpts(fixture("quantum-vulnerable-crypto", "vulnerable"), {

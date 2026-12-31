@@ -120,18 +120,29 @@ function lineAt(src: string, index: number): string {
 }
 
 function innermostCallName(src: string, index: number): string | undefined {
-  let depth = 0;
+  let paren = 0;
+  let brace = 0;
+  let bracket = 0;
   for (let i = index; i >= 0; i--) {
     const c = src[i];
-    if (c === ")") depth += 1;
+    if (c === ")") paren += 1;
+    else if (c === "}") brace += 1;
+    else if (c === "]") bracket += 1;
     else if (c === "(") {
-      if (depth === 0) {
-        const before = src.slice(Math.max(0, i - 120), i);
-        const m = /([A-Za-z_][\w.$]*)\s*$/.exec(before);
-        return m?.[1];
+      if (paren === 0) {
+        if (brace === 0 && bracket === 0) {
+          const before = src.slice(Math.max(0, i - 120), i);
+          const m = /([A-Za-z_][\w.$]*)\s*$/.exec(before);
+          return m?.[1];
+        }
+      } else {
+        paren -= 1;
       }
-      depth -= 1;
-    } else if (depth === 0 && (c === ";" || c === "{") && i < index) {
+    } else if (c === "{") {
+      if (brace > 0) brace -= 1;
+    } else if (c === "[") {
+      if (bracket > 0) bracket -= 1;
+    } else if (paren === 0 && brace === 0 && bracket === 0 && c === ";" && i < index) {
       break;
     }
   }
@@ -176,72 +187,98 @@ function matchIsHybrid(src: string, index: number, match: string): boolean {
 }
 
 function enclosingCallSpan(src: string, index: number): string {
-  let depth = 0;
-  let open = -1;
-  for (let i = index; i >= 0; i--) {
-    const c = src[i];
-    if (c === ")") depth += 1;
-    else if (c === "(") {
-      if (depth === 0) {
-        open = i;
-        break;
-      }
-      depth -= 1;
-    } else if (depth === 0 && (c === ";" || c === "\n") && i < index) {
-      break;
-    }
+  const fwd = src.indexOf("(", index);
+  if (fwd >= 0 && fwd < index + 80 && /^[A-Za-z0-9_$.\s]*$/.test(src.slice(index, fwd))) {
+    const close = matchingPair(src, fwd);
+    const end = close >= 0 ? close + 1 : Math.min(src.length, fwd + 500);
+    return src.slice(index, end);
   }
-  if (open < 0) {
-    const fwd = src.indexOf("(", index);
-    if (fwd >= 0 && fwd < index + 80) open = fwd;
-  }
-  if (open < 0) {
-    const nl = src.indexOf("\n", index);
-    return src.slice(index, nl === -1 ? Math.min(src.length, index + 240) : nl);
-  }
-  const close = matchingPair(src, open);
-  const end = close >= 0 ? close + 1 : Math.min(src.length, open + 500);
-  let start = open;
-  while (start > 0 && /[A-Za-z0-9_$.]/.test(src[start - 1] ?? "")) start -= 1;
-  return src.slice(start, end);
+  const nl = src.indexOf("\n", index);
+  return src.slice(index, nl === -1 ? Math.min(src.length, index + 240) : nl);
 }
 
-function resolveNumericConst(src: string, name: string): number | undefined {
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return undefined;
-  const re = new RegExp(
-    `(?:\\b(?:const|let|var)\\s+${name}\\s*=\\s*|\\b${name}\\s*[:=]\\s*)(\\d{3,5})\\b`,
-  );
-  const m = re.exec(src);
-  if (!m) return undefined;
-  const n = Number(m[1]);
+function isContinuedExpr(text: string, litLen: number): boolean {
+  const after = text.slice(litLen).trimStart();
+  return /^[+\-*/%]|^\*\*/.test(after);
+}
+
+/** Complete numeric literals only (decimal/hex/octal/binary, optional separators). Skip expressions. */
+function parseKeySizeLiteral(text: string): number | undefined {
+  const s = text.trimStart();
+  const hex = /^0x([0-9a-fA-F_]+)/.exec(s);
+  if (hex?.[1]) {
+    if (isContinuedExpr(s, hex[0].length)) return undefined;
+    const n = Number.parseInt(hex[1].replace(/_/g, ""), 16);
+    return Number.isFinite(n) ? n : undefined;
+  }
+  const oct = /^0o([0-7_]+)/.exec(s);
+  if (oct?.[1]) {
+    if (isContinuedExpr(s, oct[0].length)) return undefined;
+    const n = Number.parseInt(oct[1].replace(/_/g, ""), 8);
+    return Number.isFinite(n) ? n : undefined;
+  }
+  const bin = /^0b([01_]+)/.exec(s);
+  if (bin?.[1]) {
+    if (isContinuedExpr(s, bin[0].length)) return undefined;
+    const n = Number.parseInt(bin[1].replace(/_/g, ""), 2);
+    return Number.isFinite(n) ? n : undefined;
+  }
+  const dec = /^([0-9][0-9_]*)/.exec(s);
+  if (!dec?.[1]) return undefined;
+  if (isContinuedExpr(s, dec[0].length)) return undefined;
+  const n = Number(dec[1].replace(/_/g, ""));
   return Number.isFinite(n) ? n : undefined;
+}
+
+function sizeAfter(span: string, prefix: RegExp): number | undefined {
+  const m = prefix.exec(span);
+  if (!m) return undefined;
+  return parseKeySizeLiteral(span.slice(m.index + m[0].length));
+}
+
+function resolveNumericConst(src: string, name: string, fromIndex: number): number | undefined {
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) return undefined;
+  const before = src.slice(0, fromIndex);
+  const re = new RegExp(`\\b(?:(?:const|let|var)\\s+)?${name}\\s*=\\s*`, "g");
+  const hits: { index: number; length: number; isDecl: boolean }[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(before)) !== null) {
+    hits.push({
+      index: m.index,
+      length: m[0].length,
+      isDecl: /^(?:const|let|var)\b/.test(m[0]),
+    });
+  }
+  if (hits.length === 0) return undefined;
+  const last = hits[hits.length - 1];
+  if (!last) return undefined;
+  const lastDecl = [...hits].reverse().find((h) => h.isDecl);
+  if (lastDecl && hits.some((h) => h.index > lastDecl.index && !h.isDecl)) return undefined;
+  if (!last.isDecl && hits.length > 1) return undefined;
+  return parseKeySizeLiteral(before.slice(last.index + last.length));
 }
 
 function firstNumberArg(span: string): number | undefined {
-  const m = /\(\s*(\d{3,5})\b/.exec(span);
+  const m = /\(\s*/.exec(span);
   if (!m) return undefined;
-  const n = Number(m[1]);
-  return Number.isFinite(n) ? n : undefined;
+  return parseKeySizeLiteral(span.slice(m.index + m[0].length));
 }
 
 function rsaSizeInSpan(src: string, index: number): number | undefined {
   const span = enclosingCallSpan(src, index);
-  const m =
-    /modulusLength\s*:\s*(\d+)/i.exec(span) ||
-    /key_size\s*=\s*(\d+)/i.exec(span) ||
-    /GenerateKey\s*\(\s*[^,)]+,\s*(\d+)/i.exec(span) ||
-    /genrsa(?:\s+\S+){0,6}\s+(\d{3,5})\b/i.exec(span) ||
-    /-b\s+(\d+)/i.exec(span) ||
-    /generate(?:_private_key)?\s*\(\s*(\d+)/i.exec(span);
-  if (m) {
-    const n = Number(m[1]);
-    return Number.isFinite(n) ? n : undefined;
-  }
+  const sized =
+    sizeAfter(span, /modulusLength\s*:\s*/i) ??
+    sizeAfter(span, /key_size\s*=\s*/i) ??
+    sizeAfter(span, /GenerateKey\s*\(\s*[^,)]+,\s*/i) ??
+    sizeAfter(span, /genrsa(?:\s+\S+){0,6}\s+/i) ??
+    sizeAfter(span, /-b\s+/i) ??
+    sizeAfter(span, /generate(?:_private_key)?\s*\(\s*/i);
+  if (sized !== undefined) return sized;
   const ident =
     /modulusLength\s*:\s*([A-Za-z_][A-Za-z0-9_]*)/.exec(span) ||
     /key_size\s*=\s*([A-Za-z_][A-Za-z0-9_]*)/.exec(span) ||
     /GenerateKey\s*\(\s*[^,)]+,\s*([A-Za-z_][A-Za-z0-9_]*)/.exec(span);
-  if (ident?.[1]) return resolveNumericConst(src, ident[1]);
+  if (ident?.[1]) return resolveNumericConst(src, ident[1], index);
   return undefined;
 }
 
