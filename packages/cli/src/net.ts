@@ -5,6 +5,7 @@
  * Network seam. Static scans never call this.
  * `--db` uses pg instead.
  * `--active` uses this fetch after ownership proof.
+ * `--jwks` / `--supabase-url` use this fetch for public JWKS GETs (https only, no credentials).
  */
 export type ScanFetch = (input: string | URL, init?: RequestInit) => Promise<Response>;
 

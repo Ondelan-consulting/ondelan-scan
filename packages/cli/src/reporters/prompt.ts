@@ -27,7 +27,7 @@ export function renderFixPrompt(report: ScanReport, only?: Finding[]): string {
   lines.push(`Scan tool: ${report.tool.name} ${report.tool.version}`);
   lines.push(`Target path: ${report.target.path}`);
   lines.push(
-    `Summary: ${report.summary.total} findings (critical ${report.summary.critical}, high ${report.summary.high}, medium ${report.summary.medium}, low ${report.summary.low}).`,
+    `Summary: ${report.summary.total} findings (critical ${report.summary.critical}, high ${report.summary.high}, medium ${report.summary.medium}, low ${report.summary.low}, info ${report.summary.info}).`,
   );
   const suppressed = report.suppressed ?? [];
   if (suppressed.length) {

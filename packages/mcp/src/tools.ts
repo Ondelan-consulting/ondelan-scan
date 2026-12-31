@@ -64,6 +64,8 @@ export async function scanProject(args: {
   skip?: string;
   failOn?: string;
   exclude?: string;
+  jwks?: string;
+  supabaseUrl?: string;
 }): Promise<Record<string, unknown>> {
   assertScanToolArgs(args as unknown as Record<string, unknown>);
   assertScanPath(args.path);
@@ -72,6 +74,12 @@ export async function scanProject(args: {
   if (args.skip) argv.push("--skip", args.skip);
   if (args.failOn) argv.push("--fail-on", args.failOn);
   if (args.exclude) argv.push("--exclude", args.exclude);
+  if (args.jwks) {
+    for (const url of args.jwks.split(",").map((s) => s.trim()).filter(Boolean)) {
+      argv.push("--jwks", url);
+    }
+  }
+  if (args.supabaseUrl) argv.push("--supabase-url", args.supabaseUrl);
   const opts = parseArgs(argv, {});
   if (opts.db || opts.active || opts.online || opts.fix || opts.fixCommit) {
     throw new Error("MCP scan_project is local and read-only. Use the CLI for --db, --active, --online, or --fix.");

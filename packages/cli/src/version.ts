@@ -19,5 +19,5 @@ export function getVersion(): string {
     }
     dir = join(dir, "..");
   }
-  return "0.3.0";
+  return "0.3.1";
 }

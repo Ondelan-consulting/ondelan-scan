@@ -4,6 +4,7 @@
 /**
  * Vendor-neutral stdio MCP server. Local, read-only, redacted.
  * Does not enable --db, --active, --online, --fix, or --fix-commit.
+ * Optional scan_project jwks / supabaseUrl: public JWKS HTTPS GET only.
  */
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -26,6 +27,18 @@ const scanInput = z
     skip: z.string().optional().describe("Comma-separated check ids to skip."),
     failOn: z.string().optional().describe("critical|high|medium|low|none (informational; this tool does not exit)."),
     exclude: z.string().optional().describe("Comma-separated extra ignore globs."),
+    jwks: z
+      .string()
+      .optional()
+      .describe(
+        "Optional comma-separated public JWKS HTTPS URLs. GET only, no credentials. Same as CLI --jwks. Off by default.",
+      ),
+    supabaseUrl: z
+      .string()
+      .optional()
+      .describe(
+        "Optional https://<ref>.supabase.co. Derives /auth/v1/.well-known/jwks.json. Same as CLI --supabase-url. Off by default.",
+      ),
   })
   .strict();
 
@@ -36,6 +49,7 @@ export const scanOutputSchema = z.object({
     high: z.number(),
     medium: z.number(),
     low: z.number(),
+    info: z.number(),
     total: z.number(),
   }),
   findings: z.array(
@@ -153,7 +167,7 @@ function addTool(
 
 export function createServer(): McpServer {
   const server = new McpServer(
-    { name: "ondelan-scan", version: "0.3.0" },
+    { name: "ondelan-scan", version: "0.3.1" },
     {
       capabilities: { tools: { listChanged: false } },
       instructions:
@@ -167,7 +181,7 @@ export function createServer(): McpServer {
     {
       title: "Scan a local project you own",
       description:
-        "Scan a project YOU OWN for common vibe-coded-app failures (secrets in the client, Stripe webhooks, LLM spend, Supabase RLS). Local files only. No network. No auto-fix. A quiet report is not a security guarantee.",
+        "Scan a project YOU OWN for common vibe-coded-app failures (secrets in the client, Stripe webhooks, LLM spend, Supabase RLS). Local files only by default. Optional jwks / supabaseUrl: HTTPS GET of a public JWKS (no credentials). No --db / --active / --online / auto-fix. A quiet report is not a security guarantee.",
       inputSchema: scanInput,
       outputSchema: scanOutput,
       annotations: READ_ONLY,
@@ -182,6 +196,8 @@ export function createServer(): McpServer {
             skip: args.skip != null ? String(args.skip) : undefined,
             failOn: args.failOn != null ? String(args.failOn) : undefined,
             exclude: args.exclude != null ? String(args.exclude) : undefined,
+            jwks: args.jwks != null ? String(args.jwks) : undefined,
+            supabaseUrl: args.supabaseUrl != null ? String(args.supabaseUrl) : undefined,
           }),
         );
       } catch (err) {

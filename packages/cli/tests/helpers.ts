@@ -50,6 +50,7 @@ export function baseOpts(path: string, extra: Partial<CliOptions> = {}): CliOpti
     iOwnThis: false,
     proveOwnership: false,
     online: false,
+    jwks: [],
     verbose: false,
     quiet: false,
     format: "terminal",

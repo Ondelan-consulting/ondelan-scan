@@ -2,7 +2,7 @@
 
 Vendor-neutral [MCP](https://modelcontextprotocol.io) stdio server: `npx ondelan-scan-mcp`.
 
-Only scan projects you own. The server is read-only: it does not enable `--db`, `--active`, `--online`, or `--fix`. A quiet report means: no issues found by these checks. It does not mean the app is secure.
+Only scan projects you own. The server is read-only: it does not enable `--db`, `--active`, `--online`, or `--fix`. Optional `scan_project` arguments `jwks` and `supabaseUrl` fetch a public JWKS (HTTPS GET, no credentials). A quiet report means: no issues found by these checks. It does not mean the app is secure.
 
 Tools: `scan_project`, `explain_finding`, `get_fix_prompt`. Secrets are redacted to a vendor prefix plus the last 4 characters.
 
