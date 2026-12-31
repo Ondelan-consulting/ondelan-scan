@@ -67,7 +67,7 @@ CI still runs `npm run build` (CLI + `apps/web`). npm publish is still a git tag
    git push origin v0
    ```
 
-   `v0` is the moving major tag for `uses: Ondelan-consulting/ondelan-scan@v0`. The Release workflow matches semver tags such as `v0.2.5`, not floating `v0`, so moving `v0` does not start a publish. Protect tags in GitHub (Settings → Rules) so only Lead can push `v*`. Actions are pinned by commit SHA (S21 / Trivy-class supply chain).
+   `v0` is the moving major tag for `uses: Ondelan-consulting/ondelan-scan@v0`. The Release workflow matches semver tags such as `v0.3.0`, not floating `v0`, so moving `v0` does not start a publish. Protect tags in GitHub (Settings → Rules) so only Lead can push `v*`. Actions are pinned by commit SHA (S21 / Trivy-class supply chain).
 
 If `ondelan-scan` is taken, stop and rename (for example `@ondelan/scan`) in `packages/cli/package.json` `name` and the README install line, then publish.
 
@@ -127,8 +127,8 @@ Then publish with one tag (do not `npm publish` from a laptop once trusted publi
 ```bash
 git checkout main
 git pull
-git tag mcp-v0.2.5
-git push origin mcp-v0.2.5
+git tag mcp-v0.3.0
+git push origin mcp-v0.3.0
 ```
 
 `.github/workflows/release-mcp.yml` runs `npm publish --workspace=ondelan-scan-mcp --access public --provenance`. The tag `mcp-vX.Y.Z` must match `packages/mcp/package.json` version `X.Y.Z`. **Do not publish from this agent.** Jean publishes.

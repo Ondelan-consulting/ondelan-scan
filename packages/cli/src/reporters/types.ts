@@ -90,4 +90,5 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   firebase: "Firebase rules",
   "supply-chain": "Supply chain",
   checklist: "Checklist",
+  crypto: "Cryptography",
 };

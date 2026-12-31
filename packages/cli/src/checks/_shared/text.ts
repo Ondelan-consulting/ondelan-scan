@@ -173,7 +173,67 @@ export const AUTH_CHECK =
 /** Test / spec paths. New high-signal checks skip these to keep false positives down. */
 export function isTestPath(rel: string): boolean {
   const n = rel.replace(/\\/g, "/");
-  return /(^|\/)(tests?|__tests__|spec)\//i.test(n) || /\.(test|spec)\.(t|j)sx?$/i.test(n);
+  return (
+    /(^|\/)(tests?|__tests__|spec)\//i.test(n) ||
+    /\.(test|spec)\.(t|j)sx?$/i.test(n) ||
+    /_test\.go$/i.test(n) ||
+    /(^|\/)test_[^/]+\.py$/i.test(n) ||
+    /(^|\/)conftest\.py$/i.test(n)
+  );
+}
+
+/**
+ * Replace `# ...` line comments with spaces (newlines kept) so regex indexes
+ * still map to the original source. Strings, including Python triples, stay.
+ */
+export function blankHashComments(src: string): string {
+  const out: string[] = [];
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    if ((c === "'" || c === '"') && src[i + 1] === c && src[i + 2] === c) {
+      const q = c;
+      let j = i + 3;
+      while (j < src.length) {
+        if (src[j] === q && src[j + 1] === q && src[j + 2] === q) {
+          j += 3;
+          break;
+        }
+        j += 1;
+      }
+      out.push(src.slice(i, j));
+      i = j;
+      continue;
+    }
+    if (c === "'" || c === '"' || c === "`") {
+      const q = c;
+      let j = i + 1;
+      while (j < src.length) {
+        if (src[j] === "\\") {
+          j += 2;
+          continue;
+        }
+        if (src[j] === q) {
+          j += 1;
+          break;
+        }
+        j += 1;
+      }
+      out.push(src.slice(i, j));
+      i = j;
+      continue;
+    }
+    if (c === "#") {
+      const nl = src.indexOf("\n", i);
+      const end = nl === -1 ? src.length : nl;
+      out.push(" ".repeat(end - i));
+      i = end;
+      continue;
+    }
+    out.push(c ?? "");
+    i += 1;
+  }
+  return out.join("");
 }
 
 /** Edge/cron/webhook auth that is not a user JWT. */

@@ -52,6 +52,7 @@ describe("canonical Cursor / Claude Code skills", () => {
       "unbounded-definer-payload",
       "service-role-storage-authz",
       "silent-secret-read",
+      "quantum-vulnerable-crypto",
     ]));
     for (const skill of canonical) {
       expect(skill.contents).toMatch(/^---\nname: /);

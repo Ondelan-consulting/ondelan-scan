@@ -19,7 +19,8 @@ export type Category =
   | "active"
   | "firebase"
   | "supply-chain"
-  | "checklist";
+  | "checklist"
+  | "crypto";
 
 export type CheckMode = "static" | "live-db" | "active";
 

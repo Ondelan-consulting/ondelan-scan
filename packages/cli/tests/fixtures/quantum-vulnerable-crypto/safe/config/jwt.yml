@@ -1,0 +1,5 @@
+auth:
+  algorithm: ML-DSA-65
+  kem: X25519MLKEM768
+jwk:
+  kty: OKP

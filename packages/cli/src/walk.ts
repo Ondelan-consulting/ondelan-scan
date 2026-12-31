@@ -144,6 +144,11 @@ const TEXT_EXT = new Set([
   ".mdx",
   ".md",
   ".rules",
+  ".py",
+  ".go",
+  ".sh",
+  ".bash",
+  ".zsh",
 ]);
 
 export function scanTruncatedNote(flag: "--max-files" | "--max-bytes", limit: number): string {
